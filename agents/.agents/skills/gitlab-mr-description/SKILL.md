@@ -56,15 +56,31 @@ Terse is the bar. Put every section through one sentence said aloud: _the
 reviewer cannot get this from the diff, because ___._ No ending to that sentence
 is a cut.
 
-Keep what survives it:
+The **body** is an opening paragraph plus at most one section, titled in the
+description's language (`合并前要知道的` / `Before merging`), within a
+**budget** of 25 lines. Fill it in this order and stop when the budget runs out:
 
-- measured numbers, and the sample they came from
-- the **composed artifact** the source does not show literally — a generated CEL
-  expression, the final SQL, the rendered payload — as a before/after
-- **silent-failure traps**: what breaks with no error if someone changes it back
-- deliberately unchanged, where the reviewer would otherwise expect a change
-- verification you ran this session, as command → observed result; a check
-  nobody ran is left out, or listed as not verified with the reason
+1. **silent-failure traps**: what breaks with no error if someone changes it
+   back
+2. deliberately unchanged, where the reviewer would otherwise expect a change
+3. the **composed artifact** the source does not show literally — a generated
+   CEL expression, the final SQL, the rendered payload — as a before/after
+4. measured numbers, and the sample they came from
+
+Verification goes below the body in a collapsed block, one line per check: check
+→ observed result. A check nobody ran gets one line saying it is not verified
+and why. The process behind a check (how you got access, what you worked around)
+stays in the session.
+
+```markdown
+<details><summary>验证</summary>
+
+- `pnpm test` → 2574 passed
+- 新旧 SQL 对比 → 都是 1460 行，无差异
+- 未验证：真实数据下的表格渲染，dev 没有数据
+
+</details>
+```
 
 Cut:
 
@@ -80,9 +96,9 @@ Write in the language of the existing description. With no existing description,
 write in Chinese with full-width punctuation (`，；：。`); code, identifiers,
 and English proper nouns stay as written.
 
-Done when every surviving section has said its _because_, and the body fits a
-screen — 50 lines. Past that, say what the extra lines carry that the diff does
-not.
+Done when the body (everything outside `<details>`) is at most 25 lines, every
+section in it has said its _because_, and every verification line holds one
+check and its result.
 
 ## Step 4 — Visuals
 
