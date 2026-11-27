@@ -76,8 +76,9 @@ Cut:
 - a visual plus the paragraph it was supposed to replace
 - a section whose _because_ is a rewording of one already spoken
 
-Write in the language of the existing description; these are often Chinese. With
-no existing description, write in English.
+Write in the language of the existing description. With no existing description,
+write in Chinese with full-width punctuation (`，；：。`); code, identifiers,
+and English proper nouns stay as written.
 
 Done when every surviving section has said its _because_, and the body fits a
 screen — 50 lines. Past that, say what the extra lines carry that the diff does
