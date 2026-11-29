@@ -101,6 +101,7 @@ brew "openssh"
 brew "oven-sh/bun/bun", trusted: true
 brew "pandoc"
 brew "php"
+brew "pi-coding-agent"
 brew "pinentry-mac"
 brew "pipx"
 brew "pnpm"
