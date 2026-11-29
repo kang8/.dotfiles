@@ -185,6 +185,7 @@
       "effortLevel": "high"
     }
   },
+  "outputStyle": "Concise",
   "permissions": {
     "additionalDirectories": [
       "/Users/kang/Projects"
