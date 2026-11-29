@@ -30,15 +30,15 @@ done
 # clobbers an existing live file, so re-runs are safe.
 cp -n codex/.codex/config.toml ~/.codex/config.toml || true
 
-# The stowed settings.json and hooks.json call herdr-agent-state.sh, which herdr
-# generates and overwrites on update, so it stays out of the repo. A machine set
-# up before this block existed shows a "No such file" error on session start:
-# run the two install lines below there by hand. Re-running install is a no-op
-# on the config when the hook entry already matches, which needs the same
-# username: the entries hardcode /Users/kang.
+# settings.json and hooks.json call herdr-agent-state.sh, which herdr generates
+# (git-ignored). Install only when it is missing or outdated, because every
+# install rewrites hooks.json.
 if command -v herdr &> /dev/null; then
-    herdr integration install claude || true
-    herdr integration install codex || true
+    herdr_status=$(herdr integration status 2>/dev/null || true)
+    for target in claude codex; do
+        grep -q "^${target}: current" <<<"$herdr_status" ||
+            herdr integration install "$target" || true
+    done
 fi
 
 # Third-party skills are git-ignored (see .gitignore); rebuild them from the
