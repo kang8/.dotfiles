@@ -11,7 +11,7 @@ mkdir -p ~/.codex || true
 # Same folding trick for ~/.agents/skills: third-party skills live here as real
 # directories (restored from the Skillfile), ours arrive as stow symlinks.
 mkdir -p ~/.agents/skills || true
-cp .env.example .env
+cp -n .env.example .env || true
 
 ########
 # stow
@@ -29,6 +29,17 @@ done
 # codex/.stow-local-ignore) because Codex owns/rewrites it in place; `-n` never
 # clobbers an existing live file, so re-runs are safe.
 cp -n codex/.codex/config.toml ~/.codex/config.toml || true
+
+# The stowed settings.json and hooks.json call herdr-agent-state.sh, which herdr
+# generates and overwrites on update, so it stays out of the repo. A machine set
+# up before this block existed shows a "No such file" error on session start:
+# run the two install lines below there by hand. Re-running install is a no-op
+# on the config when the hook entry already matches, which needs the same
+# username: the entries hardcode /Users/kang.
+if command -v herdr &> /dev/null; then
+    herdr integration install claude || true
+    herdr integration install codex || true
+fi
 
 # Third-party skills are git-ignored (see .gitignore); rebuild them from the
 # lock file. Skipped when they are already present, since it hits the network.
