@@ -7,6 +7,8 @@
   },
   "autoCompactEnabled": true,
   "autoContinueAtUsageLimit": true,
+  "autoScrollEnabled": true,
+  "awaySummaryEnabled": false,
   "crossSessionInbound": "accept",
   "editorMode": "normal",
   "effortLevel": "medium",
@@ -279,6 +281,7 @@
     }
   },
   "preferredNotifChannel": "terminal_bell",
+  "prefersReducedMotion": true,
   "sandbox": {
     "excludedCommands": [
       "open",
@@ -329,6 +332,7 @@
     "checker": "aspell",
     "enabled": true
   },
+  "spinnerTipsEnabled": false,
   "statusLine": {
     "command": "bash ~/.claude/statusline-command.sh",
     "type": "command"
