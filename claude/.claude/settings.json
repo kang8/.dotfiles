@@ -36,6 +36,11 @@
           {
             "command": "node ~/.claude/claude-hook-handler.mjs",
             "type": "command"
+          },
+          {
+            "command": "sh ~/.claude/hooks/herdr-pane-label.sh blocked",
+            "timeout": 5,
+            "type": "command"
           }
         ],
         "matcher": "permission_prompt|elicitation_dialog"
@@ -50,6 +55,16 @@
           }
         ],
         "matcher": "Bash"
+      },
+      {
+        "hooks": [
+          {
+            "command": "sh ~/.claude/hooks/herdr-pane-label.sh running",
+            "timeout": 5,
+            "type": "command"
+          }
+        ],
+        "matcher": "*"
       }
     ],
     "PostToolUseFailure": [
@@ -88,6 +103,11 @@
           {
             "command": "bash ~/.claude/set-session-context.sh release",
             "type": "command"
+          },
+          {
+            "command": "sh ~/.claude/hooks/herdr-pane-label.sh clear",
+            "timeout": 5,
+            "type": "command"
           }
         ],
         "matcher": "*"
@@ -112,6 +132,16 @@
           }
         ],
         "matcher": "^(startup|resume|clear|compact|fork)$"
+      },
+      {
+        "hooks": [
+          {
+            "command": "sh ~/.claude/hooks/herdr-pane-label.sh clear",
+            "timeout": 5,
+            "type": "command"
+          }
+        ],
+        "matcher": "^(startup|resume|clear)$"
       }
     ],
     "Stop": [
@@ -119,6 +149,11 @@
         "hooks": [
           {
             "command": "node ~/.claude/claude-hook-handler.mjs",
+            "type": "command"
+          },
+          {
+            "command": "sh ~/.claude/hooks/herdr-pane-label.sh clear",
+            "timeout": 5,
             "type": "command"
           }
         ],
@@ -130,6 +165,11 @@
         "hooks": [
           {
             "command": "bash ~/.claude/set-session-context.sh set",
+            "type": "command"
+          },
+          {
+            "command": "sh ~/.claude/hooks/herdr-pane-label.sh running",
+            "timeout": 5,
             "type": "command"
           }
         ],
