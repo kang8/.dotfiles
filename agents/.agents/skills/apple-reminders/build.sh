@@ -17,8 +17,8 @@ cat > "$plist" <<'EOF'
 <dict>
   <key>CFBundleIdentifier</key><string>io.github.kang8.apple-reminders</string>
   <key>CFBundleName</key><string>apple-reminders</string>
-  <key>NSRemindersFullAccessUsageDescription</key><string>List reminders as JSON for agents.</string>
-  <key>NSRemindersUsageDescription</key><string>List reminders as JSON for agents.</string>
+  <key>NSRemindersFullAccessUsageDescription</key><string>Read and write reminders as JSON for agents.</string>
+  <key>NSRemindersUsageDescription</key><string>Read and write reminders as JSON for agents.</string>
 </dict>
 </plist>
 EOF

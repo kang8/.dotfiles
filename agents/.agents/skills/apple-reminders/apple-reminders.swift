@@ -1,19 +1,35 @@
-// Read-only Apple Reminders CLI that prints JSON. Built by build.sh.
-// The URL field shown in Reminders.app lives in private ReminderKit, so it is read from there.
+// Apple Reminders CLI that prints JSON. Built by build.sh.
+// The URL field shown in Reminders.app lives in private ReminderKit, so it is read and written there.
 import EventKit
 import Foundation
 
 let usage = """
   usage: apple-reminders lists
          apple-reminders list [--list NAME]... [--incomplete] [--overdue] [--today] [--search TEXT]
+         apple-reminders add --title TEXT [FIELDS]
+         apple-reminders edit ID [--title TEXT] [FIELDS]
+         apple-reminders complete ID
 
-  lists   every list with its incomplete count
-  list    reminders as a JSON array, sorted by due date (undated last)
+  lists     every list with its incomplete count
+  list      reminders as a JSON array, sorted by due date (undated last)
     --list NAME    only this list (repeatable)
     --incomplete   skip completed reminders (much faster on big lists)
     --overdue      incomplete and due before now (date-only: before today)
     --today        due today; with --overdue, either one
     --search TEXT  case-insensitive substring of the title
+  add       create a reminder and print it as JSON
+  edit      change the given fields of reminder ID and print it
+  complete  mark reminder ID completed and print it
+
+  FIELDS
+    --list NAME                 target list (add: default list when omitted)
+    --due "YYYY-MM-DD[ HH:mm]"  local time; date-only stays date-only; a time adds an alert
+    --notes TEXT
+    --url URL                   the URL field shown in Reminders.app
+    --priority none|low|medium|high
+    --flagged
+
+  ID is the "id" field printed by list, add and edit.
   """
 
 func fail(_ message: String, code: Int32 = 1) -> Never {
@@ -30,34 +46,103 @@ func printJSON(_ value: Any) {
 
 // MARK: - Arguments
 
+let commands = ["lists", "list", "add", "edit", "complete"]
 var args = Array(CommandLine.arguments.dropFirst())
-guard let command = args.first, ["lists", "list"].contains(command) else { fail(usage, code: 64) }
+if let first = args.first, ["-h", "--help"].contains(first) {
+  print(usage)
+  exit(0)
+}
+guard let command = args.first, commands.contains(command) else { fail(usage, code: 64) }
 args.removeFirst()
+
+var targetID: String?
+if command == "edit" || command == "complete" {
+  guard let id = args.first, !id.hasPrefix("-") else { fail("\(command) needs a reminder ID", code: 64) }
+  targetID = id
+  args.removeFirst()
+}
 
 var listNames: [String] = []
 var incompleteOnly = false
 var overdue = false
 var today = false
 var search: String?
+var title: String?
+var dueText: String?
+var notes: String?
+var urlText: String?
+var priorityText: String?
+var setFlagged = false
+
+let readFlags: Set = ["--incomplete", "--overdue", "--today", "--search"]
+let writeFlags: Set = ["--title", "--due", "--notes", "--url", "--priority", "--flagged"]
+
+func value(_ flag: String) -> String {
+  guard !args.isEmpty else { fail("\(flag) needs a value", code: 64) }
+  return args.removeFirst()
+}
+
 while !args.isEmpty {
   let flag = args.removeFirst()
+  if flag == "-h" || flag == "--help" {
+    print(usage)
+    exit(0)
+  }
+  let allowed =
+    flag == "--list" ? command != "lists" && command != "complete"
+    : readFlags.contains(flag) ? command == "list"
+    : writeFlags.contains(flag) ? command == "add" || command == "edit"
+    : false
+  if !allowed { fail("unknown argument for \(command): \(flag)\n\(usage)", code: 64) }
   switch flag {
-  case "--list":
-    guard !args.isEmpty else { fail("--list needs a name", code: 64) }
-    listNames.append(args.removeFirst())
-  case "--search":
-    guard !args.isEmpty else { fail("--search needs text", code: 64) }
-    search = args.removeFirst()
+  case "--list": listNames.append(value(flag))
+  case "--search": search = value(flag)
   case "--incomplete": incompleteOnly = true
   case "--overdue": overdue = true
   case "--today": today = true
-  case "-h", "--help":
-    print(usage)
-    exit(0)
-  default: fail("unknown argument: \(flag)\n\(usage)", code: 64)
+  case "--title": title = value(flag)
+  case "--due": dueText = value(flag)
+  case "--notes": notes = value(flag)
+  case "--url": urlText = value(flag)
+  case "--priority": priorityText = value(flag)
+  default: setFlagged = true  // --flagged
   }
 }
 if overdue || today { incompleteOnly = true }
+if command != "list" && listNames.count > 1 { fail("--list takes one name for \(command)", code: 64) }
+if command == "add" && (title ?? "").isEmpty { fail("add needs --title", code: 64) }
+
+let priorityValue = ["none": 0, "high": 1, "medium": 5, "low": 9]
+let priorityName = [0: "none", 1: "high", 5: "medium", 9: "low"]
+if let p = priorityText, priorityValue[p] == nil { fail("--priority must be none, low, medium or high", code: 64) }
+
+var url: URL?
+if let u = urlText {
+  guard let parsed = URL(string: u), parsed.scheme != nil else { fail("--url is not a URL: \(u)", code: 64) }
+  url = parsed
+}
+
+let cal = Calendar.current
+
+// Date-only input yields year/month/day components only, so Reminders shows it as an all-day item.
+func parseDue(_ text: String) -> DateComponents {
+  let f = DateFormatter()
+  f.locale = Locale(identifier: "en_US_POSIX")
+  f.timeZone = .current
+  for (format, units) in [
+    ("yyyy-MM-dd HH:mm", Set<Calendar.Component>([.year, .month, .day, .hour, .minute])),
+    ("yyyy-MM-dd", Set<Calendar.Component>([.year, .month, .day])),
+  ] {
+    f.dateFormat = format
+    if let date = f.date(from: text) {
+      var comps = cal.dateComponents(units, from: date)
+      if units.contains(.hour) { comps.timeZone = .current }
+      return comps
+    }
+  }
+  fail("--due must be YYYY-MM-DD or \"YYYY-MM-DD HH:mm\": \(text)", code: 64)
+}
+let due = dueText.map(parseDue)
 
 // MARK: - Access
 
@@ -109,6 +194,21 @@ func call(_ object: AnyObject, _ selector: String) -> AnyObject? {
   return object.perform(sel)?.takeUnretainedValue()
 }
 
+func call(_ object: AnyObject, _ selector: String, _ arg: AnyObject) -> AnyObject? {
+  let sel = NSSelectorFromString(selector)
+  guard object.responds(to: sel) else { return nil }
+  return object.perform(sel, with: arg)?.takeUnretainedValue()
+}
+
+// Typed IMP for selectors whose arguments or results are not objects.
+func imp<T>(_ object: AnyObject, _ selector: String, as type: T.Type) -> (T, Selector)? {
+  let sel = NSSelectorFromString(selector)
+  guard object.responds(to: sel), let cls = object_getClass(object),
+    let fn = class_getMethodImplementation(cls, sel)
+  else { return nil }
+  return (unsafeBitCast(fn, to: type), sel)
+}
+
 // EKReminder.backingObject._remObject is the REMReminder; nil if Apple changed the layout.
 func remReminder(_ reminder: EKReminder) -> NSObject? {
   guard reminderKitLoaded, let backing = call(reminder, "backingObject"),
@@ -133,19 +233,111 @@ func flagged(_ rem: NSObject) -> Bool {
   hasFlagged ? (rem.value(forKey: "flagged") as? Bool ?? false) : false
 }
 
+// Replace the URL attachment and/or set flagged through a REMSaveRequest; returns an error or nil.
+func remSave(_ reminder: EKReminder, url: URL?, flag: Bool) -> String? {
+  guard let rem = remReminder(reminder), let objectID = call(rem, "objectID") else {
+    return "REMReminder not reachable from EKReminder"
+  }
+  guard let storeClass = NSClassFromString("REMStore") as AnyObject?,
+    let requestClass = NSClassFromString("REMSaveRequest") as AnyObject?,
+    let urlClass = NSClassFromString("REMURLAttachment"),
+    let storeAlloc = call(storeClass, "alloc"),
+    let (initStore, initStoreSel) = imp(
+      storeAlloc, "initUserInteractive:",
+      as: (@convention(c) (AnyObject, Selector, Bool) -> AnyObject?).self),
+    let remStore = initStore(storeAlloc, initStoreSel, false)
+  else { return "ReminderKit classes missing" }
+
+  typealias FetchFn = @convention(c) (
+    AnyObject, Selector, AnyObject, AutoreleasingUnsafeMutablePointer<NSError?>?
+  ) -> AnyObject?
+  var error: NSError?
+  guard let (fetchFn, fetchSel) = imp(remStore, "fetchReminderWithObjectID:error:", as: FetchFn.self),
+    let fresh = fetchFn(remStore, fetchSel, objectID, &error)
+  else { return "fetch REMReminder failed: \(error?.localizedDescription ?? "nil")" }
+
+  guard let requestAlloc = call(requestClass, "alloc"),
+    let request = call(requestAlloc, "initWithStore:", remStore),
+    let change = call(request, "updateReminder:", fresh)
+  else { return "REMSaveRequest setup failed" }
+
+  if let url {
+    guard let ctx = call(change, "attachmentContext"),
+      let (ofClass, ofClassSel) = imp(
+        ctx, "attachmentsOfClass:", as: (@convention(c) (AnyObject, Selector, AnyClass) -> AnyObject?).self)
+    else { return "attachmentContext missing" }
+    for old in ofClass(ctx, ofClassSel, urlClass) as? [AnyObject] ?? [] {
+      _ = call(ctx, "removeAttachment:", old)
+    }
+    guard call(ctx, "addURLAttachmentWithURL:", url as NSURL) != nil else {
+      return "addURLAttachmentWithURL: failed"
+    }
+  }
+  if flag {
+    guard let ctx = call(change, "flaggedContext"),
+      let (setFlag, setFlagSel) = imp(
+        ctx, "setFlagged:", as: (@convention(c) (AnyObject, Selector, Int) -> Void).self)
+    else { return "flaggedContext missing" }
+    setFlag(ctx, setFlagSel, 1)
+  }
+
+  typealias SaveFn = @convention(c) (AnyObject, Selector, AutoreleasingUnsafeMutablePointer<NSError?>?) -> Bool
+  guard let (save, saveSel) = imp(request, "saveSynchronouslyWithError:", as: SaveFn.self) else {
+    return "saveSynchronouslyWithError: missing"
+  }
+  return save(request, saveSel, &error) ? nil : "save failed: \(error?.localizedDescription ?? "nil")"
+}
+
+// MARK: - Output
+
+let iso = ISO8601DateFormatter()
+iso.timeZone = .current
+iso.formatOptions = [.withInternetDateTime]
+let dayFormat = DateFormatter()
+dayFormat.dateFormat = "yyyy-MM-dd"
+
+struct Item {
+  let reminder: EKReminder
+  let due: Date?
+  let allDay: Bool
+
+  init(_ r: EKReminder) {
+    let comps = r.dueDateComponents
+    reminder = r
+    due = comps.flatMap { cal.date(from: $0) }
+    allDay = comps != nil && comps?.hour == nil
+  }
+}
+
+func json(_ item: Item) -> [String: Any] {
+  let r = item.reminder
+  let rem = remReminder(r)
+  var d: [String: Any] = [
+    "id": r.calendarItemIdentifier,
+    "title": r.title ?? "",
+    "list": r.calendar.title,
+    "completed": r.isCompleted,
+    "priority": priorityName[r.priority] ?? String(r.priority),
+    "flagged": rem.map(flagged) ?? false,
+  ]
+  if let due = item.due {
+    d["due"] = item.allDay ? dayFormat.string(from: due) : iso.string(from: due)
+  }
+  if let done = r.completionDate { d["completedAt"] = iso.string(from: done) }
+  if let notes = r.notes, !notes.isEmpty { d["notes"] = notes }
+  if let url = rem.flatMap(attachmentURL) ?? r.url?.absoluteString { d["url"] = url }
+  return d
+}
+
 // MARK: - Fetch
 
-let calendars: [EKCalendar] = {
+func calendar(named name: String) -> EKCalendar {
   let all = store.calendars(for: .reminder)
-  if listNames.isEmpty { return all }
-  let picked = all.filter { listNames.contains($0.title) }
-  let missing = Set(listNames).subtracting(picked.map(\.title))
-  if !missing.isEmpty {
-    fail("no such list: \(missing.sorted().joined(separator: ", ")); have: "
-      + all.map(\.title).joined(separator: ", "))
+  guard let c = all.first(where: { $0.title == name }) else {
+    fail("no such list: \(name); have: " + all.map(\.title).joined(separator: ", "))
   }
-  return picked
-}()
+  return c
+}
 
 func fetch(_ predicate: NSPredicate) -> [EKReminder] {
   let sem = DispatchSemaphore(value: 0)
@@ -158,11 +350,80 @@ func fetch(_ predicate: NSPredicate) -> [EKReminder] {
   return result
 }
 
-let iso = ISO8601DateFormatter()
-iso.timeZone = .current
-iso.formatOptions = [.withInternetDateTime]
-let dayFormat = DateFormatter()
-dayFormat.dateFormat = "yyyy-MM-dd"
+// MARK: - Write commands
+
+if command == "add" || command == "edit" || command == "complete" {
+  let r: EKReminder
+  if let targetID {
+    guard let found = store.calendarItem(withIdentifier: targetID) as? EKReminder else {
+      fail("no reminder with id \(targetID)")
+    }
+    r = found
+  } else {
+    r = EKReminder(eventStore: store)
+    guard let c = listNames.first.map(calendar(named:)) ?? store.defaultCalendarForNewReminders() else {
+      fail("no default Reminders list; pass --list")
+    }
+    r.calendar = c
+  }
+
+  if command == "complete" {
+    r.isCompleted = true
+  } else {
+    if let title { r.title = title }
+    if let name = listNames.first { r.calendar = calendar(named: name) }
+    if let notes { r.notes = notes }
+    if let p = priorityText { r.priority = priorityValue[p]! }
+    if let due {
+      r.dueDateComponents = due
+      r.alarms?.forEach(r.removeAlarm)
+      if due.hour != nil, let date = cal.date(from: due) { r.addAlarm(EKAlarm(absoluteDate: date)) }
+    }
+  }
+  do { try store.save(r, commit: true) } catch { fail("save failed: \(error.localizedDescription)") }
+
+  var urlField: String?
+  if url != nil || setFlagged {
+    if let problem = remSave(r, url: url, flag: setFlagged) {
+      guard let url else { fail("set flagged failed: \(problem)") }
+      // Reminders.app ignores EKReminder.url, so the link also goes into notes where the user sees it.
+      FileHandle.standardError.write("ReminderKit write failed (\(problem)); URL put in notes\n".data(using: .utf8)!)
+      r.url = url
+      let existing = r.notes ?? ""
+      if !existing.contains(url.absoluteString) {
+        r.notes = existing.isEmpty ? url.absoluteString : existing + "\n" + url.absoluteString
+      }
+      do { try store.save(r, commit: true) } catch { fail("save failed: \(error.localizedDescription)") }
+      urlField = "notes-fallback"
+    } else if url != nil {
+      urlField = "reminderkit"
+    }
+  }
+
+  // A fresh store reads back what ReminderKit saved instead of the cached EKReminder.
+  let reader = EKEventStore()
+  guard let saved = reader.calendarItem(withIdentifier: r.calendarItemIdentifier) as? EKReminder else {
+    fail("saved reminder \(r.calendarItemIdentifier) not found on read-back")
+  }
+  var out = json(Item(saved))
+  if let urlField { out["urlField"] = urlField }
+  printJSON(out)
+  exit(0)
+}
+
+// MARK: - Read commands
+
+let calendars: [EKCalendar] = {
+  let all = store.calendars(for: .reminder)
+  if listNames.isEmpty { return all }
+  let picked = all.filter { listNames.contains($0.title) }
+  let missing = Set(listNames).subtracting(picked.map(\.title))
+  if !missing.isEmpty {
+    fail("no such list: \(missing.sorted().joined(separator: ", ")); have: "
+      + all.map(\.title).joined(separator: ", "))
+  }
+  return picked
+}()
 
 if command == "lists" {
   let incomplete = fetch(
@@ -182,23 +443,11 @@ let predicate =
   ? store.predicateForIncompleteReminders(withDueDateStarting: nil, ending: nil, calendars: calendars)
   : store.predicateForReminders(in: calendars)
 
-let cal = Calendar.current
 let now = Date()
 let startOfToday = cal.startOfDay(for: now)
 let startOfTomorrow = cal.date(byAdding: .day, value: 1, to: startOfToday)!
 
-struct Item {
-  let reminder: EKReminder
-  let due: Date?
-  let allDay: Bool
-}
-
-var items: [Item] = fetch(predicate).map { r in
-  let comps = r.dueDateComponents
-  return Item(
-    reminder: r, due: comps.flatMap { cal.date(from: $0) },
-    allDay: comps != nil && comps?.hour == nil)
-}
+var items: [Item] = fetch(predicate).map(Item.init)
 
 if let search {
   items = items.filter { ($0.reminder.title ?? "").localizedCaseInsensitiveContains(search) }
@@ -220,25 +469,4 @@ items.sort { a, b in
   }
 }
 
-let priorityName = [0: "none", 1: "high", 5: "medium", 9: "low"]
-
-printJSON(
-  items.map { item -> [String: Any] in
-    let r = item.reminder
-    let rem = remReminder(r)
-    var d: [String: Any] = [
-      "id": r.calendarItemIdentifier,
-      "title": r.title ?? "",
-      "list": r.calendar.title,
-      "completed": r.isCompleted,
-      "priority": priorityName[r.priority] ?? String(r.priority),
-      "flagged": rem.map(flagged) ?? false,
-    ]
-    if let due = item.due {
-      d["due"] = item.allDay ? dayFormat.string(from: due) : iso.string(from: due)
-    }
-    if let done = r.completionDate { d["completedAt"] = iso.string(from: done) }
-    if let notes = r.notes, !notes.isEmpty { d["notes"] = notes }
-    if let url = rem.flatMap(attachmentURL) ?? r.url?.absoluteString { d["url"] = url }
-    return d
-  })
+printJSON(items.map(json))
