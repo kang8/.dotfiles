@@ -73,6 +73,11 @@ for harness in ~/.claude/skills ~/.codex/skills; do
     done
 done
 
+# The apple-reminders skill ships its CLI as Swift source; build.sh skips an up-to-date binary.
+if command -v swiftc &> /dev/null; then
+    agents/.agents/skills/apple-reminders/build.sh || true
+fi
+
 # Restore Yazi's plugins at the revisions locked in yazi/.config/yazi/package.toml.
 # The plugins/ directory is git-ignored, so this is what a fresh machine needs
 # (it replaces the ranger_devicons submodule the old ranger config carried).
