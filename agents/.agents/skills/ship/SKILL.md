@@ -97,15 +97,8 @@ MR description.
 
 `git push --force-with-lease origin <branch>`.
 
-No MR yet (Step 1) → open it now, titled with the commit subject:
-
-```bash
-glab mr create --target-branch <target> --title "$(git log -1 --format=%s)" \
-  --assignee "$(glab api user | jq -r .username)" --remove-source-branch --yes
-```
-
-"Another open merge request already exists" means one appeared since Step 1 (a
-push hook, a teammate): continue with the iid in that error.
+No MR yet (Step 1) → open it now against `<target>` with Steps 1–2 of
+`~/.agents/skills/gitlab-mr-create/SKILL.md`.
 
 Done when the MR's `sha` (`glab mr view <iid> -F json | jq -r .sha`) equals
 `git rev-parse HEAD`.

@@ -21,17 +21,8 @@ Run in parallel:
 This keeps the current description out of context until Step 3, so the diff, not
 the old structure, shapes what you write.
 
-No MR for the branch → open one. The branch must be on the remote
-(`git ls-remote --exit-code origin <branch>`); if it is not, ask before pushing.
-
-```bash
-glab mr create --target-branch "$(glab api projects/:fullpath | jq -r .default_branch)" \
-  --title "$(git log -1 --format=%s)" \
-  --assignee "$(glab api user | jq -r .username)" --remove-source-branch --yes
-```
-
-Target the default branch unless the user named another. "Another open merge
-request already exists" means one appeared meanwhile: use the iid in that error.
+No MR for the branch → open one with Steps 1–2 of
+`~/.agents/skills/gitlab-mr-create/SKILL.md`, then continue here.
 
 ## Step 2 — Read the diff
 
