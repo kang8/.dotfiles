@@ -32,7 +32,8 @@ When unsure about any technical detail (fact, API, config, version, behavior):
 
 ## Links
 
-Link every remote object you name in a reply (MR, note, commit, pipeline,
-ticket, Slack message) as `[label](web URL)`, and every local file as a
-repo-relative `path:line`. When an object has no URL yet (an unpushed commit, an
-unpublished draft note), say so and link its nearest parent.
+Link every remote object you name in a reply (MR, note, commit, pipeline, job,
+ticket, Sentry issue, Inngest run, Slack message) as `[label](web URL)`, and
+every local file as a repo-relative `path:line`; a bare `data!2391` is unlinked.
+When an object has no URL yet (an unpushed commit, an unpublished draft note),
+say so and link its nearest parent.
