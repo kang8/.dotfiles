@@ -131,3 +131,4 @@ reviewer.
 - One line on what the rewritten description and message changed
 - Drafts updated and posted
 - Anything handed to the user, with the exact `!` command
+- With reviewers set, offer to watch the MR: `/loop 5m /mr-watch <MR URL>`

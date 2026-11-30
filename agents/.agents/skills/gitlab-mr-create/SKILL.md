@@ -49,3 +49,5 @@ shows the intended target, `sha` equal to local `HEAD`, and the username in
 Follow Steps 2–5 of `~/.agents/skills/gitlab-mr-description/SKILL.md` against
 `HEAD`. A repo instruction or memory that sets the description's language or
 template takes precedence over that file's default.
+
+With reviewers set, offer to watch the MR: `/loop 5m /mr-watch <MR URL>`.

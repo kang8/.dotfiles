@@ -51,6 +51,7 @@ agents/.agents/skills/*
 !agents/.agents/skills/gitlab-mr-review/
 !agents/.agents/skills/gitlab-review-followup/
 !agents/.agents/skills/mr-catch-up/
+!agents/.agents/skills/mr-watch/
 !agents/.agents/skills/rebase/
 !agents/.agents/skills/ship/
 !agents/.agents/skills/squash-branch/
