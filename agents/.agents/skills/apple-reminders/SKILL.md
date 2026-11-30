@@ -1,11 +1,11 @@
 ---
 name: apple-reminders
-description: Read and write the user's Apple Reminders (提醒事项) as JSON — lists, 待办, overdue and due-today items (到期提醒), search by title, each reminder's URL and notes; add, edit and complete reminders. Use whenever the user mentions Reminders, asks you to act on a reminder, or asks to capture something for later (记一下, 提醒我, 加到提醒事项, 后面处理, 回头看, 下周记得, remind me, add a reminder).
+description: Read and write the user's Apple Reminders (提醒事项) as JSON — lists, 待办, overdue and due-today items (到期提醒), search by title, each reminder's URL, notes and subtasks; add, edit and complete reminders. Use whenever the user mentions Reminders, asks you to act on a reminder, or asks to capture something for later (记一下, 提醒我, 加到提醒事项, 后面处理, 回头看, 下周记得, remind me, add a reminder).
 ---
 
 Use the `apple-reminders` CLI (EventKit plus private ReminderKit for the URL
-field and flag, under a second). It is the only interface: AppleScript stalls
-for minutes on this data and cannot see the URL field.
+field, flag and subtasks, under a second). It is the only interface: AppleScript
+stalls for minutes on this data and cannot see the URL field.
 
 ## Reading
 
@@ -17,10 +17,11 @@ apple-reminders list --incomplete --search 升包 # title substring
 ```
 
 Each item carries `id`, `title`, `list`, `due`, `priority`, `flagged`,
-`completed`, and, when set, `notes`, `url`, `completedAt`. `due` is an ISO
-timestamp with the local offset, or a bare `YYYY-MM-DD` for date-only reminders.
-Pass `--incomplete` unless you need history: recurring reminders keep one
-completed copy per occurrence.
+`completed`, and, when set, `notes`, `url`, `completedAt`, `parent` (the
+parent's `id`, on a subtask) and `subtasks` (child `id`s, on a parent; `list`
+only). `due` is an ISO timestamp with the local offset, or a bare `YYYY-MM-DD`
+for date-only reminders. Pass `--incomplete` unless you need history: recurring
+reminders keep one completed copy per occurrence.
 
 ### Working out what a reminder means
 
@@ -41,6 +42,8 @@ apple-reminders add --title "回复 data!2385 的 review" --list 工作 \
   --url https://gitlab.rightcapital.io/platform/data/-/merge_requests/2385 \
   --notes "Reviewer 要求拆分 migration；下一步：拆成两个 commit。工作在 ~/Projects/data.yodlee" \
   --due "2026-12-02 10:00"
+apple-reminders add --title "拆 migration 为两个 commit" --parent PARENT_ID \
+  --notes "先拆 schema 变更"                   # a subtask, in the parent's list
 apple-reminders edit ID --due 2026-12-03     # change only the given fields
 apple-reminders complete ID
 ```
@@ -57,14 +60,22 @@ its own:
   relative words (明天, 下周一) against today's date into an absolute
   `YYYY-MM-DD`, adding `HH:mm` only for a stated time; a time also sets an
   alert.
-- `--list`: `工作` for work captures (MRs, tickets, repos, incidents); otherwise
-  omit it and the reminder lands in the default list (`待办事项`). `生活`,
-  `电影`, `Blogs`, `个人兴趣` only when the item clearly belongs there.
+- `--list 工作` on every reminder you create, unless the user names another list
+  (`生活`, `电影`, `Blogs`, `个人兴趣`, `待办事项`). The CLI would otherwise use
+  the system default list.
+
+An item with several concrete steps becomes one parent and one subtask per step:
+the parent carries the thing itself (title, the main `--url`, `--notes` with
+context), and each step is `add --parent <parent id>` with its own `--url` when
+it has one; subtasks take no `--list`, they live in the parent's list. A
+single-step item stays one flat reminder. When `add --parent` exits non-zero,
+tell the user the steps were not created; keep them out of the parent's notes.
 
 `add` and `edit` print the saved reminder as JSON. Confirm to the user from that
-output: title, list, due, and link. `"urlField": "reminderkit"` means the link
-is in Reminders.app's URL field; `"notes-fallback"` means the ReminderKit write
-failed and the link went into notes instead, so tell the user.
+output: title, list, due, link, and `parent` for each subtask.
+`"urlField": "reminderkit"` means the link is in Reminders.app's URL field;
+`"notes-fallback"` means the ReminderKit write failed and the link went into
+notes instead, so tell the user.
 
 ## Setup
 

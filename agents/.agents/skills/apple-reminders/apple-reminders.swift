@@ -1,12 +1,12 @@
 // Apple Reminders CLI that prints JSON. Built by build.sh.
-// The URL field shown in Reminders.app lives in private ReminderKit, so it is read and written there.
+// The URL field and subtasks shown in Reminders.app live in private ReminderKit, so they are read and written there.
 import EventKit
 import Foundation
 
 let usage = """
   usage: apple-reminders lists
          apple-reminders list [--list NAME]... [--incomplete] [--overdue] [--today] [--search TEXT]
-         apple-reminders add --title TEXT [FIELDS]
+         apple-reminders add --title TEXT [--parent ID] [FIELDS]
          apple-reminders edit ID [--title TEXT] [FIELDS]
          apple-reminders complete ID
 
@@ -18,6 +18,7 @@ let usage = """
     --today        due today; with --overdue, either one
     --search TEXT  case-insensitive substring of the title
   add       create a reminder and print it as JSON
+    --parent ID    create it as a subtask of reminder ID, in the parent's list
   edit      change the given fields of reminder ID and print it
   complete  mark reminder ID completed and print it
 
@@ -29,7 +30,7 @@ let usage = """
     --priority none|low|medium|high
     --flagged
 
-  ID is the "id" field printed by list, add and edit.
+  ID is the "id" field printed by list, add and edit; "parent" and "subtasks" hold IDs too.
   """
 
 func fail(_ message: String, code: Int32 = 1) -> Never {
@@ -73,6 +74,7 @@ var notes: String?
 var urlText: String?
 var priorityText: String?
 var setFlagged = false
+var parentID: String?
 
 let readFlags: Set = ["--incomplete", "--overdue", "--today", "--search"]
 let writeFlags: Set = ["--title", "--due", "--notes", "--url", "--priority", "--flagged"]
@@ -92,6 +94,7 @@ while !args.isEmpty {
     flag == "--list" ? command != "lists" && command != "complete"
     : readFlags.contains(flag) ? command == "list"
     : writeFlags.contains(flag) ? command == "add" || command == "edit"
+    : flag == "--parent" ? command == "add"
     : false
   if !allowed { fail("unknown argument for \(command): \(flag)\n\(usage)", code: 64) }
   switch flag {
@@ -105,6 +108,7 @@ while !args.isEmpty {
   case "--notes": notes = value(flag)
   case "--url": urlText = value(flag)
   case "--priority": priorityText = value(flag)
+  case "--parent": parentID = value(flag)
   default: setFlagged = true  // --flagged
   }
 }
@@ -146,7 +150,7 @@ let due = dueText.map(parseDue)
 
 // MARK: - Access
 
-let store = EKEventStore()
+var store = EKEventStore()
 
 func requestAccess() {
   let status = EKEventStore.authorizationStatus(for: .reminder)
@@ -174,7 +178,7 @@ func requestAccess() {
 
 requestAccess()
 
-// MARK: - ReminderKit bridge (URL attachment, flagged)
+// MARK: - ReminderKit bridge (URL attachment, flagged, subtasks)
 
 let reminderKitLoaded =
   dlopen("/System/Library/PrivateFrameworks/ReminderKit.framework/ReminderKit", RTLD_NOW) != nil
@@ -198,6 +202,12 @@ func call(_ object: AnyObject, _ selector: String, _ arg: AnyObject) -> AnyObjec
   let sel = NSSelectorFromString(selector)
   guard object.responds(to: sel) else { return nil }
   return object.perform(sel, with: arg)?.takeUnretainedValue()
+}
+
+func call(_ object: AnyObject, _ selector: String, _ arg1: AnyObject, _ arg2: AnyObject) -> AnyObject? {
+  let sel = NSSelectorFromString(selector)
+  guard object.responds(to: sel) else { return nil }
+  return object.perform(sel, with: arg1, with: arg2)?.takeUnretainedValue()
 }
 
 // Typed IMP for selectors whose arguments or results are not objects.
@@ -233,20 +243,33 @@ func flagged(_ rem: NSObject) -> Bool {
   hasFlagged ? (rem.value(forKey: "flagged") as? Bool ?? false) : false
 }
 
-// Replace the URL attachment and/or set flagged through a REMSaveRequest; returns an error or nil.
-func remSave(_ reminder: EKReminder, url: URL?, flag: Bool) -> String? {
+// A REMObjectID's uuid is the EventKit calendarItemIdentifier.
+func uuidString(_ objectID: AnyObject?) -> String? {
+  guard let objectID, let uuid = call(objectID, "uuid") else { return nil }
+  return (uuid as? NSUUID)?.uuidString
+}
+
+let hasParent = NSClassFromString("REMReminder").map { class_getProperty($0, "parentReminderID") != nil } ?? false
+
+func parentOf(_ rem: NSObject) -> String? {
+  hasParent ? uuidString(rem.value(forKey: "parentReminderID") as AnyObject?) : nil
+}
+
+struct RemError: Error { let message: String }
+
+// A REMSaveRequest updating a fresh copy of reminder, and that update's change item.
+func remUpdate(_ reminder: EKReminder) throws -> (request: AnyObject, change: AnyObject) {
   guard let rem = remReminder(reminder), let objectID = call(rem, "objectID") else {
-    return "REMReminder not reachable from EKReminder"
+    throw RemError(message: "REMReminder not reachable from EKReminder")
   }
   guard let storeClass = NSClassFromString("REMStore") as AnyObject?,
     let requestClass = NSClassFromString("REMSaveRequest") as AnyObject?,
-    let urlClass = NSClassFromString("REMURLAttachment"),
     let storeAlloc = call(storeClass, "alloc"),
     let (initStore, initStoreSel) = imp(
       storeAlloc, "initUserInteractive:",
       as: (@convention(c) (AnyObject, Selector, Bool) -> AnyObject?).self),
     let remStore = initStore(storeAlloc, initStoreSel, false)
-  else { return "ReminderKit classes missing" }
+  else { throw RemError(message: "ReminderKit classes missing") }
 
   typealias FetchFn = @convention(c) (
     AnyObject, Selector, AnyObject, AutoreleasingUnsafeMutablePointer<NSError?>?
@@ -254,38 +277,68 @@ func remSave(_ reminder: EKReminder, url: URL?, flag: Bool) -> String? {
   var error: NSError?
   guard let (fetchFn, fetchSel) = imp(remStore, "fetchReminderWithObjectID:error:", as: FetchFn.self),
     let fresh = fetchFn(remStore, fetchSel, objectID, &error)
-  else { return "fetch REMReminder failed: \(error?.localizedDescription ?? "nil")" }
+  else { throw RemError(message: "fetch REMReminder failed: \(error?.localizedDescription ?? "nil")") }
 
   guard let requestAlloc = call(requestClass, "alloc"),
     let request = call(requestAlloc, "initWithStore:", remStore),
     let change = call(request, "updateReminder:", fresh)
-  else { return "REMSaveRequest setup failed" }
+  else { throw RemError(message: "REMSaveRequest setup failed") }
+  return (request, change)
+}
 
-  if let url {
-    guard let ctx = call(change, "attachmentContext"),
-      let (ofClass, ofClassSel) = imp(
-        ctx, "attachmentsOfClass:", as: (@convention(c) (AnyObject, Selector, AnyClass) -> AnyObject?).self)
-    else { return "attachmentContext missing" }
-    for old in ofClass(ctx, ofClassSel, urlClass) as? [AnyObject] ?? [] {
-      _ = call(ctx, "removeAttachment:", old)
-    }
-    guard call(ctx, "addURLAttachmentWithURL:", url as NSURL) != nil else {
-      return "addURLAttachmentWithURL: failed"
-    }
-  }
-  if flag {
-    guard let ctx = call(change, "flaggedContext"),
-      let (setFlag, setFlagSel) = imp(
-        ctx, "setFlagged:", as: (@convention(c) (AnyObject, Selector, Int) -> Void).self)
-    else { return "flaggedContext missing" }
-    setFlag(ctx, setFlagSel, 1)
-  }
-
+func remCommit(_ request: AnyObject) throws {
   typealias SaveFn = @convention(c) (AnyObject, Selector, AutoreleasingUnsafeMutablePointer<NSError?>?) -> Bool
   guard let (save, saveSel) = imp(request, "saveSynchronouslyWithError:", as: SaveFn.self) else {
-    return "saveSynchronouslyWithError: missing"
+    throw RemError(message: "saveSynchronouslyWithError: missing")
   }
-  return save(request, saveSel, &error) ? nil : "save failed: \(error?.localizedDescription ?? "nil")"
+  var error: NSError?
+  if !save(request, saveSel, &error) {
+    throw RemError(message: "save failed: \(error?.localizedDescription ?? "nil")")
+  }
+}
+
+// Replace the URL attachment and/or set flagged through a REMSaveRequest; returns an error or nil.
+func remSave(_ reminder: EKReminder, url: URL?, flag: Bool) -> String? {
+  do {
+    let (request, change) = try remUpdate(reminder)
+    if let url {
+      guard let urlClass = NSClassFromString("REMURLAttachment"),
+        let ctx = call(change, "attachmentContext"),
+        let (ofClass, ofClassSel) = imp(
+          ctx, "attachmentsOfClass:", as: (@convention(c) (AnyObject, Selector, AnyClass) -> AnyObject?).self)
+      else { return "attachmentContext missing" }
+      for old in ofClass(ctx, ofClassSel, urlClass) as? [AnyObject] ?? [] {
+        _ = call(ctx, "removeAttachment:", old)
+      }
+      guard call(ctx, "addURLAttachmentWithURL:", url as NSURL) != nil else {
+        return "addURLAttachmentWithURL: failed"
+      }
+    }
+    if flag {
+      guard let ctx = call(change, "flaggedContext"),
+        let (setFlag, setFlagSel) = imp(
+          ctx, "setFlagged:", as: (@convention(c) (AnyObject, Selector, Int) -> Void).self)
+      else { return "flaggedContext missing" }
+      setFlag(ctx, setFlagSel, 1)
+    }
+    try remCommit(request)
+    return nil
+  } catch let e as RemError {
+    return e.message
+  } catch {
+    return error.localizedDescription
+  }
+}
+
+// Create a subtask of parent with only a title; returns the new reminder's EventKit identifier.
+func remAddSubtask(to parent: EKReminder, title: String) throws -> String {
+  let (request, change) = try remUpdate(parent)
+  guard let ctx = call(change, "subtaskContext"),
+    let child = call(request, "addReminderWithTitle:toReminderSubtaskContextChangeItem:", title as NSString, ctx),
+    let id = uuidString(call(child, "objectID"))
+  else { throw RemError(message: "addReminderWithTitle:toReminderSubtaskContextChangeItem: failed") }
+  try remCommit(request)
+  return id
 }
 
 // MARK: - Output
@@ -326,6 +379,7 @@ func json(_ item: Item) -> [String: Any] {
   if let done = r.completionDate { d["completedAt"] = iso.string(from: done) }
   if let notes = r.notes, !notes.isEmpty { d["notes"] = notes }
   if let url = rem.flatMap(attachmentURL) ?? r.url?.absoluteString { d["url"] = url }
+  if let parent = rem.flatMap(parentOf) { d["parent"] = parent }
   return d
 }
 
@@ -359,6 +413,23 @@ if command == "add" || command == "edit" || command == "complete" {
       fail("no reminder with id \(targetID)")
     }
     r = found
+  } else if let parentID {
+    guard let parent = store.calendarItem(withIdentifier: parentID) as? EKReminder else {
+      fail("no reminder with id \(parentID)")
+    }
+    if let name = listNames.first, name != parent.calendar.title {
+      fail("a subtask stays in its parent's list (\(parent.calendar.title)); drop --list", code: 64)
+    }
+    let childID: String
+    do { childID = try remAddSubtask(to: parent, title: title!) } catch let e as RemError {
+      fail("subtask create failed: \(e.message)")
+    } catch { fail("subtask create failed: \(error.localizedDescription)") }
+    // This store predates the ReminderKit write; a new one sees the subtask.
+    store = EKEventStore()
+    guard let made = store.calendarItem(withIdentifier: childID) as? EKReminder else {
+      fail("subtask \(childID) created but not visible to EventKit")
+    }
+    r = made
   } else {
     r = EKReminder(eventStore: store)
     guard let c = listNames.first.map(calendar(named:)) ?? store.defaultCalendarForNewReminders() else {
@@ -448,6 +519,12 @@ let startOfToday = cal.startOfDay(for: now)
 let startOfTomorrow = cal.date(byAdding: .day, value: 1, to: startOfToday)!
 
 var items: [Item] = fetch(predicate).map(Item.init)
+var subtasks: [String: [String]] = [:]
+for item in items {
+  if let rem = remReminder(item.reminder), let parent = parentOf(rem) {
+    subtasks[parent, default: []].append(item.reminder.calendarItemIdentifier)
+  }
+}
 
 if let search {
   items = items.filter { ($0.reminder.title ?? "").localizedCaseInsensitiveContains(search) }
@@ -469,4 +546,9 @@ items.sort { a, b in
   }
 }
 
-printJSON(items.map(json))
+printJSON(
+  items.map { item in
+    var d = json(item)
+    if let ids = subtasks[item.reminder.calendarItemIdentifier] { d["subtasks"] = ids }
+    return d
+  })
