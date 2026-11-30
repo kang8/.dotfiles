@@ -1,12 +1,22 @@
 ---
 name: mr-watch
-description: One round of watching the user's open GitLab MRs after reviewers are set — answer new review comments with code and draft replies, catch up conflicts, fix failed pipelines, report approvals. Run it under /loop (`/loop 5m /mr-watch <MR>...`). Use when the user asks to watch or monitor an MR (盯着 MR, 监控 MR).
-argument-hint: '<MR URL or group/repo!iid>...'
+description: One round of watching this session's GitLab MR after reviewers are set — answer new review comments with code and draft replies, catch up conflicts, fix failed pipelines, report approvals. Runs under `/loop 5m /mr-watch`, which the session starts itself after opening or shipping an MR with reviewers. Use also when the user asks to watch or monitor an MR (盯着 MR, 监控 MR).
+argument-hint: '[MR URL or group/repo!iid]...'
 ---
 
-You are running one **round** of a watch over the MRs in the arguments; `/loop`
-repeats the round in this session. A round acts only on what is new since the
-last saved round, and ends with the state saved. Merging stays with the user.
+You are running one **round** of a watch over this session's MR; `/loop` repeats
+the round in this session. A round acts only on what is new since the last saved
+round, and ends with the state saved. Merging stays with the user.
+
+The watched MRs are the arguments; with none, the script resolves the MR of the
+branch checked out in the current directory, so run it from the worktree this
+session worked in (`cd <worktree> && python3 …`). `<MR>...` below stands for the
+arguments, or nothing.
+
+**Starting the watch** (from `ship`, `gitlab-mr-create`, or a pane brief): once
+the MR has reviewers, invoke the `loop` skill with `5m /mr-watch <MR URL>`
+yourself; the URL keeps later rounds independent of the shell's directory. No
+reviewers → no watch.
 
 Read [`local.md`](local.md) beside this file when it exists: it names the user's
 local context sources.
@@ -34,9 +44,9 @@ Take the branches below in order. An MR whose `author_is_me` is false gets the
 report only.
 
 1. **`done_new`** (merged or closed) → report it once; the check stays silent on
-   it afterwards. Every MR in the arguments done → stop the loop (`CronDelete`
-   the job `CronList` shows, or `ScheduleWakeup` with `stop: true` when
-   self-paced) and say so.
+   it afterwards. Every watched MR done → stop the loop (`CronDelete` the job
+   `CronList` shows, or `ScheduleWakeup` with `stop: true` when self-paced) and
+   say so.
 2. **`threads.actionable`** → locate the worktree with Steps 1–2 of
    `~/.agents/skills/mr-catch-up/SKILL.md`, then follow Steps 2–5 of
    `~/.agents/skills/gitlab-review-followup/SKILL.md` with two changes for the

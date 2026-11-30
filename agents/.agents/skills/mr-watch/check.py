@@ -2,9 +2,10 @@
 """Read the live state of watched GitLab MRs and print what changed since the last saved round.
 
 Usage:
-  check.py <mr>...          # GET only; prints a JSON array, stages <state>.pending.json
-  check.py --save <mr>...   # after the round acted: promote each pending file to the saved state
-<mr> is an MR URL or group/repo!iid. State lives in $TMPDIR/mr-watch/.
+  check.py [<mr>...]          # GET only; prints a JSON array, stages <state>.pending.json
+  check.py --save [<mr>...]   # after the round acted: promote each pending file to the saved state
+<mr> is an MR URL or group/repo!iid; none means the MR of the branch checked out in the
+current directory. State lives in $TMPDIR/mr-watch/.
 """
 
 import json
@@ -43,6 +44,20 @@ def api(host, path):
     if len(items) == 1:
         return items[0]
     return [x for page in items for x in page]
+
+
+def current_mr():
+    git = lambda *a: subprocess.run(["git", *a], capture_output=True, text=True).stdout.strip()
+    branch = git("branch", "--show-current")
+    m = re.match(r"(?:\w+://)?(?:[^@/]+@)?([^:/]+)[:/](.+?)(?:\.git)?$", git("remote", "get-url", "origin"))
+    if not branch or not m:
+        sys.exit("no argument: run from a worktree whose branch has an MR, or pass the MR")
+    host, project = m.groups()
+    mrs = api(host, f"projects/{urllib.parse.quote(project, safe='')}/merge_requests"
+                    f"?source_branch={urllib.parse.quote(branch, safe='')}&state=all&order_by=created_at")
+    if not mrs:
+        sys.exit(f"no MR has source branch {branch} in {project}")
+    return mrs[0]["web_url"]
 
 
 def state_path(project, iid, suffix=""):
@@ -147,16 +162,17 @@ def save(ref):
 
 
 def main(argv):
-    if argv[:1] == ["--save"]:
-        for ref in argv[1:]:
+    saving = argv[:1] == ["--save"]
+    refs = argv[1:] if saving else argv
+    refs = refs or [current_mr()]
+    if saving:
+        for ref in refs:
             save(ref)
         return
-    if not argv:
-        sys.exit(__doc__)
     STATE_DIR.mkdir(parents=True, exist_ok=True)
     me = api(None, "user")
     results = []
-    for ref in argv:
+    for ref in refs:
         out, pending = check(ref, me)
         _, project, iid = parse(ref)
         state_path(project, iid, ".pending").write_text(json.dumps(pending, indent=2))

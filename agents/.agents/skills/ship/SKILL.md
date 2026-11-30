@@ -131,4 +131,5 @@ reviewer.
 - One line on what the rewritten description and message changed
 - Drafts updated and posted
 - Anything handed to the user, with the exact `!` command
-- With reviewers set, offer to watch the MR: `/loop 5m /mr-watch <MR URL>`
+- With reviewers set, start the watch yourself and say so: invoke the `loop`
+  skill with `5m /mr-watch <MR URL>`. No reviewers → no watch.
