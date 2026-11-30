@@ -2,14 +2,16 @@
 # /<name>. One skill directory name per line. restore-skills.sh adds
 # `disable-model-invocation: true` to each one's SKILL.md after every
 # reinstall, since third-party copies are replaced on each run.
-alma-send-file
-alma-swarm
 codebase-design
 dd-docs
 diagnosing-bugs
+domain-modeling
 find-skills
 git-guardrails-claude-code
+grilling
 migrate-to-shoehorn
+prototype
+research
 scaffold-exercises
 setup-pre-commit
 tdd
