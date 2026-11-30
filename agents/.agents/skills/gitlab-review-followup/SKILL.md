@@ -1,6 +1,7 @@
 ---
 name: gitlab-review-followup
 description: Follow up on review threads on your own GitLab MR — fetch the open threads, make the changes, draft one reply per thread. Use when a reviewer has commented on an MR you authored ("review 意见来了").
+disable-model-invocation: true
 ---
 
 You are the MR's author answering a reviewer. Done means every open **thread**
