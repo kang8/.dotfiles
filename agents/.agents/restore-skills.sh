@@ -22,7 +22,10 @@ entries=$(awk 'NF && $1 !~ /^#/ { print $1, $2 }' "${lists[@]}")
 # same second, where "…26Z" would sort after "…26.386Z".
 started=$(date -u +%Y-%m-%dT%H:%M:%S)
 
-# One npx call per source repo rather than per skill.
+# One npx call per source repo rather than per skill. A failed source (cron has
+# no SSH key for private repos) is recorded and skipped, so the relink and
+# frontmatter steps below still undo what the earlier installs overwrote.
+failed=""
 while read -r source; do
     echo "restoring ${source}"
     # -s takes one skill per flag; the CLI treats "*" as all skills from the
@@ -35,7 +38,10 @@ while read -r source; do
     # is written in: without it a repo that grows a root SKILL.md collapses into
     # a single bundle and every name here stops resolving. A no-op for repos
     # that have no root SKILL.md, so it is safe to pass unconditionally.
-    npx -y skills@latest add "$source" -g "${args[@]}" -a claude-code --full-depth -y </dev/null
+    if ! npx -y skills@latest add "$source" -g "${args[@]}" -a claude-code --full-depth -y </dev/null; then
+        echo "FAILED to restore ${source}; continuing with the rest" >&2
+        failed+="${source}"$'\n'
+    fi
 done < <(awk '{ print $1 }' <<<"$entries" | LC_ALL=C sort -u)
 
 # The CLI copies into the agent directory and replaces any symlink there, so
@@ -49,9 +55,13 @@ done < <(awk '{ print $1 }' <<<"$entries" | LC_ALL=C sort -u)
 locked=$(
     awk '$2 != "*" { print $2 }' <<<"$entries"
     while read -r source; do
+        # A failed source refreshed no stamps; keep all its entries, or the orphan
+        # step below would delete every skill it still provides.
+        since=$started
+        grep -qxF "$source" <<<"$failed" && since=""
         # A well-known source is written here with its scheme, locked without it.
         # Unmatched, it expands to nothing and the orphan step below deletes the lot.
-        jq -r --arg source "$source" --arg started "$started" \
+        jq -r --arg source "$source" --arg started "$since" \
             '.skills | to_entries[]
              | select(.value.source == ($source | ltrimstr("https://")))
              | select(.value.updatedAt >= $started) | .key' \
@@ -139,3 +149,11 @@ for dir in "$SKILLS"/*/; do
         "agents/.agents/skills/${name}" >/dev/null 2>&1 && continue
     echo "  untracked: ${name} - not in the Skillfile and not committed"
 done
+
+# Exit non-zero only after every other step has run, so cron still reports it.
+if [[ -n $failed ]]; then
+    echo >&2
+    echo "failed source(s), skills left at their previous version:" >&2
+    while read -r source; do echo "  ${source}" >&2; done <<<"${failed%$'\n'}"
+    exit 1
+fi
