@@ -25,7 +25,10 @@ ALIASES = {
     "check": "👀",
     "look": "👀",
 }
-MARKER_RE = re.compile(r"^(?:[⏳🔥👀]\s*)+")
+# herdr/tab-status.py prefixes ◐ × ✓; strip them too so they are not frozen behind the marker.
+STATUS_GLYPHS = "◐×✓"
+MARKER_RE = re.compile(rf"^(?:[⏳🔥👀{STATUS_GLYPHS}]\s*)+")
+STATUS_RE = re.compile(rf"^[{STATUS_GLYPHS}]\s*")
 STATE_PATH = Path.home() / ".cache" / "herdr-later" / "state.json"
 
 
@@ -71,6 +74,7 @@ def strip_marker(label: str) -> str:
 def extract_marker(label: str) -> str | None:
     if not label:
         return None
+    label = STATUS_RE.sub("", label)
     for m in MARKERS:
         if label.startswith(m):
             return m
