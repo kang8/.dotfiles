@@ -282,7 +282,7 @@
     }
   },
   "preferredNotifChannel": "terminal_bell",
-  "prefersReducedMotion": true,
+  "prefersReducedMotion": false,
   "sandbox": {
     "excludedCommands": [
       "open",
