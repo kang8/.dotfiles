@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Mark/unmark/list Herdr tabs and panes for deferred handling (/later)."""
+"""Park Herdr tabs in a shared "Later" workspace, bring them back, or list them (/later)."""
 
 from __future__ import annotations
 
@@ -11,6 +11,7 @@ import sys
 from datetime import datetime, timezone
 from pathlib import Path
 
+LATER_LABEL = "Later"
 MARKERS = ("⏳", "🔥", "👀")
 ALIASES = {
     "⏳": "⏳",
@@ -25,6 +26,7 @@ ALIASES = {
     "check": "👀",
     "look": "👀",
 }
+PRIORITY = {"🔥": 0, "👀": 1, "⏳": 2}
 # herdr/tab-status.py prefixes ◐ × ✓; strip them too so they are not frozen behind the marker.
 STATUS_GLYPHS = "◐×✓"
 MARKER_RE = re.compile(rf"^(?:[⏳🔥👀{STATUS_GLYPHS}]\s*)+")
@@ -33,38 +35,27 @@ STATE_PATH = Path.home() / ".cache" / "herdr-later" / "state.json"
 
 
 def run_herdr(*args: str) -> dict:
-    proc = subprocess.run(
-        ["herdr", *args],
-        capture_output=True,
-        text=True,
-    )
+    proc = subprocess.run(["herdr", *args], capture_output=True, text=True)
     if proc.returncode != 0:
         err = (proc.stderr or proc.stdout).strip()
         raise RuntimeError(f"herdr {' '.join(args)} failed: {err}")
     out = proc.stdout.strip()
-    if not out:
-        return {}
-    return json.loads(out)
+    return json.loads(out) if out else {}
 
 
 def load_state() -> dict:
-    if not STATE_PATH.exists():
-        return {"panes": {}}
     try:
         data = json.loads(STATE_PATH.read_text(encoding="utf-8"))
-        if isinstance(data, dict) and isinstance(data.get("panes"), dict):
+        if isinstance(data, dict) and isinstance(data.get("tabs"), dict):
             return data
     except Exception:
         pass
-    return {"panes": {}}
+    return {"tabs": {}}
 
 
 def save_state(state: dict) -> None:
     STATE_PATH.parent.mkdir(parents=True, exist_ok=True)
-    STATE_PATH.write_text(
-        json.dumps(state, ensure_ascii=False, indent=2) + "\n",
-        encoding="utf-8",
-    )
+    STATE_PATH.write_text(json.dumps(state, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
 
 
 def strip_marker(label: str) -> str:
@@ -72,205 +63,211 @@ def strip_marker(label: str) -> str:
 
 
 def extract_marker(label: str) -> str | None:
-    if not label:
-        return None
-    label = STATUS_RE.sub("", label)
-    for m in MARKERS:
-        if label.startswith(m):
-            return m
-    return None
+    label = STATUS_RE.sub("", label or "")
+    return next((m for m in MARKERS if label.startswith(m)), None)
 
 
-def get_current_context() -> tuple[dict, dict]:
-    if os.environ.get("HERDR_ENV") != "1":
-        raise RuntimeError(
-            "Not running inside a Herdr pane (HERDR_ENV!=1). "
-            "Use `later.py list` to inspect marked tabs from anywhere."
-        )
+def workspaces() -> dict[str, dict]:
+    return {w["workspace_id"]: w for w in run_herdr("workspace", "list")["result"].get("workspaces", [])}
+
+
+def find_later_workspace() -> dict | None:
+    return next((w for w in workspaces().values() if w.get("label") == LATER_LABEL), None)
+
+
+def get_tab(tab_id: str) -> dict:
+    return run_herdr("tab", "get", tab_id)["result"]["tab"]
+
+
+def current_tab_id() -> str:
     pane_id = os.environ.get("HERDR_PANE_ID")
-    if pane_id:
-        pane = run_herdr("pane", "get", pane_id)["result"]["pane"]
-    else:
-        pane = run_herdr("pane", "current", "--current")["result"]["pane"]
-    tab = run_herdr("tab", "get", pane["tab_id"])["result"]["tab"]
-    return pane, tab
+    if os.environ.get("HERDR_ENV") != "1" or not pane_id:
+        raise RuntimeError("Not inside a Herdr pane; pass --tab <tab_id> (see `later.py list`).")
+    # A moved pane keeps resolving its original HERDR_PANE_ID for its own processes.
+    return run_herdr("pane", "get", pane_id)["result"]["pane"]["tab_id"]
+
+
+def tab_layout(tab_id: str) -> dict:
+    panes = run_herdr("pane", "list")["result"].get("panes", [])
+    any_pane = next(p["pane_id"] for p in panes if p["tab_id"] == tab_id)
+    return run_herdr("pane", "layout", "--pane", any_pane)["result"]["layout"]
+
+
+def split_tree(layout: dict):
+    """Rebuild the split tree from pane rects: a pane id, or (direction, ratio, first, second)."""
+    rects = {p["pane_id"]: p["rect"] for p in layout["panes"]}
+    splits = layout.get("splits", [])
+
+    def build(ids: list[str]):
+        if len(ids) == 1:
+            return ids[0]
+        x0 = min(rects[i]["x"] for i in ids)
+        y0 = min(rects[i]["y"] for i in ids)
+        x1 = max(rects[i]["x"] + rects[i]["width"] for i in ids)
+        y1 = max(rects[i]["y"] + rects[i]["height"] for i in ids)
+        split = next(
+            (s for s in splits
+             if (s["rect"]["x"], s["rect"]["y"], s["rect"]["x"] + s["rect"]["width"],
+                 s["rect"]["y"] + s["rect"]["height"]) == (x0, y0, x1, y1)),
+            {"direction": "right", "ratio": 0.5},
+        )
+        axis, lo, size = ("x", x0, x1 - x0) if split["direction"] == "right" else ("y", y0, y1 - y0)
+        starts = sorted({rects[i][axis] for i in ids if rects[i][axis] > lo})
+        first = ids[:1]
+        if starts:
+            cut = min(starts, key=lambda s: abs(s - (lo + size * split["ratio"])))
+            first = [i for i in ids if rects[i][axis] < cut]
+        second = [i for i in ids if i not in first]
+        return (split["direction"], split["ratio"], build(first), build(second))
+
+    return build([p["pane_id"] for p in layout["panes"]])
+
+
+def first_leaf(node) -> str:
+    return node if isinstance(node, str) else first_leaf(node[2])
+
+
+def relocate(tab_id: str, tab_label: str, first_move: list[str]) -> dict:
+    """Move every pane of tab_id into one new tab, keeping the split layout; returns the first moved pane."""
+    tree = split_tree(tab_layout(tab_id))
+    head = run_herdr("pane", "move", first_leaf(tree), *first_move)["result"]["move_result"]["pane"]
+    new_ids = {first_leaf(tree): head["pane_id"]}
+
+    def place(node) -> None:
+        if isinstance(node, str):
+            return
+        direction, ratio, a, b = node
+        moved = run_herdr(
+            "pane", "move", first_leaf(b), "--tab", head["tab_id"], "--split", direction,
+            "--target-pane", new_ids[first_leaf(a)], "--ratio", str(ratio), "--no-focus",
+        )["result"]["move_result"]["pane"]
+        new_ids[first_leaf(b)] = moved["pane_id"]
+        place(a)
+        place(b)
+
+    place(tree)
+    run_herdr("tab", "rename", head["tab_id"], tab_label)
+    return head
+
+
+def parse_tab_flag(args: list[str]) -> tuple[str | None, list[str]]:
+    if "--tab" in args:
+        i = args.index("--tab")
+        return args[i + 1], args[:i] + args[i + 2:]
+    return None, args
 
 
 def cmd_mark(args: list[str]) -> int:
-    pane, tab = get_current_context()
+    tab_id, args = parse_tab_flag(args)
+    tab = get_tab(tab_id or current_tab_id())
     marker = "⏳"
-    note_parts = list(args)
-    if note_parts and note_parts[0].lower() in ALIASES:
-        marker = ALIASES[note_parts[0].lower()]
-        note_parts = note_parts[1:]
-    elif note_parts and note_parts[0] in ALIASES:
-        marker = ALIASES[note_parts[0]]
-        note_parts = note_parts[1:]
-    note = " ".join(note_parts).strip()
-
-    tab_id = tab["tab_id"]
-    pane_id = pane["pane_id"]
-    workspace_id = tab["workspace_id"]
-    pane_count = int(tab.get("pane_count", 1))
-    clean_tab_label = strip_marker(tab.get("label", "")) or str(tab.get("number", tab_id))
-    new_tab_label = f"{marker} {clean_tab_label}"
-
-    run_herdr("tab", "rename", tab_id, new_tab_label)
-
-    pane_renamed = False
-    if pane_count > 1:
-        base_pane = note or strip_marker(pane.get("terminal_title_stripped", "")) or pane_id
-        if len(base_pane) > 40:
-            base_pane = base_pane[:39] + "…"
-        run_herdr("pane", "rename", pane_id, f"{marker} {base_pane}")
-        pane_renamed = True
-
+    if args and args[0].lower() in ALIASES:
+        marker = ALIASES[args[0].lower()]
+        args = args[1:]
+    note = " ".join(args).strip()
+    clean_label = strip_marker(tab.get("label", "")) or str(tab.get("number", tab["tab_id"]))
+    label = f"{marker} {clean_label}"
     state = load_state()
-    state["panes"][pane_id] = {
-        "pane_id": pane_id,
-        "tab_id": tab_id,
-        "workspace_id": workspace_id,
+    later = find_later_workspace()
+
+    if later and tab["workspace_id"] == later["workspace_id"]:
+        # Already parked: only update marker and note.
+        run_herdr("tab", "rename", tab["tab_id"], label)
+        entry = state["tabs"].setdefault(tab["tab_id"], {"clean_tab_label": clean_label})
+        entry["marker"] = marker
+        entry["note"] = note or entry.get("note", "")
+        save_state(state)
+        print(json.dumps({"action": "updated", "tab_id": tab["tab_id"], "tab_label": label}, ensure_ascii=False))
+        return 0
+
+    origin = workspaces()[tab["workspace_id"]]
+    placeholder = None
+    if not later:
+        created = run_herdr("workspace", "create", "--label", LATER_LABEL, "--cwd", str(Path.home()), "--no-focus")
+        later = created["result"]["workspace"]
+        placeholder = created["result"]["tab"]["tab_id"]
+
+    head = relocate(tab["tab_id"], label, ["--new-tab", "--workspace", later["workspace_id"], "--label", label, "--no-focus"])
+    if placeholder:
+        # workspace create always opens a shell tab; drop it once the parked tab exists.
+        run_herdr("tab", "close", placeholder)
+
+    state["tabs"][head["tab_id"]] = {
+        "clean_tab_label": clean_label,
         "marker": marker,
         "note": note,
-        "clean_tab_label": clean_tab_label,
-        "pane_renamed": pane_renamed,
+        "origin_workspace_id": origin["workspace_id"],
+        "origin_workspace_label": origin.get("label", ""),
         "marked_at": datetime.now(timezone.utc).isoformat(timespec="seconds"),
     }
     save_state(state)
-
-    print(
-        json.dumps(
-            {
-                "action": "marked",
-                "marker": marker,
-                "tab_id": tab_id,
-                "tab_label": new_tab_label,
-                "pane_id": pane_id,
-                "pane_renamed": pane_renamed,
-                "note": note,
-            },
-            ensure_ascii=False,
-        )
-    )
+    print(json.dumps({
+        "action": "parked", "tab_id": head["tab_id"], "tab_label": label, "note": note,
+        "from_workspace": origin.get("label", origin["workspace_id"]),
+    }, ensure_ascii=False))
     return 0
 
 
-def cmd_done() -> int:
-    pane, tab = get_current_context()
-    tab_id = tab["tab_id"]
-    pane_id = pane["pane_id"]
-    clean_tab_label = strip_marker(tab.get("label", "")) or str(tab.get("number", tab_id))
+def cmd_done(args: list[str]) -> int:
+    tab_id, _ = parse_tab_flag(args)
+    tab = get_tab(tab_id or current_tab_id())
+    later = find_later_workspace()
+    if not later or tab["workspace_id"] != later["workspace_id"]:
+        raise RuntimeError(f"Tab {tab['tab_id']} is not in the {LATER_LABEL} workspace.")
 
     state = load_state()
-    entry = state["panes"].pop(pane_id, None)
-
-    if entry and entry.get("pane_renamed"):
-        try:
-            run_herdr("pane", "rename", "--clear", pane_id)
-        except RuntimeError:
-            pass
-
-    # Check if any other live pane in the same tab is still marked
-    live_panes = {
-        p["pane_id"]
-        for p in run_herdr("pane", "list")["result"].get("panes", [])
-    }
-    remaining_in_tab = [
-        v for pid, v in state["panes"].items()
-        if pid in live_panes and v.get("tab_id") == tab_id
-    ]
-    save_state(state)
-
-    if remaining_in_tab:
-        # Keep the highest-priority remaining marker on the tab
-        priority = {"🔥": 0, "👀": 1, "⏳": 2}
-        remaining_in_tab.sort(key=lambda v: priority.get(v.get("marker", "⏳"), 9))
-        next_marker = remaining_in_tab[0].get("marker", "⏳")
-        new_tab_label = f"{next_marker} {clean_tab_label}"
-        run_herdr("tab", "rename", tab_id, new_tab_label)
-        tab_cleared = False
+    entry = state["tabs"].pop(tab["tab_id"], {})
+    clean_label = entry.get("clean_tab_label") or strip_marker(tab.get("label", "")) or str(tab["number"])
+    origin_id = entry.get("origin_workspace_id")
+    origin_label = entry.get("origin_workspace_label") or clean_label
+    live = workspaces()
+    if origin_id not in live:
+        # The origin closes when its last tab is parked; reuse a same-label workspace if one came back.
+        origin_id = next((w for w, v in live.items() if v.get("label") == origin_label), None)
+    if origin_id:
+        first_move = ["--new-tab", "--workspace", origin_id, "--label", clean_label, "--focus"]
     else:
-        run_herdr("tab", "rename", tab_id, clean_tab_label)
-        new_tab_label = clean_tab_label
-        tab_cleared = True
+        first_move = ["--new-workspace", "--label", origin_label, "--tab-label", clean_label, "--focus"]
 
-    print(
-        json.dumps(
-            {
-                "action": "cleared",
-                "tab_id": tab_id,
-                "tab_label": new_tab_label,
-                "tab_cleared": tab_cleared,
-                "pane_id": pane_id,
-                "remaining_marked_panes_in_tab": len(remaining_in_tab),
-            },
-            ensure_ascii=False,
-        )
-    )
+    head = relocate(tab["tab_id"], clean_label, first_move)
+    save_state(state)
+    print(json.dumps({
+        "action": "resumed", "tab_id": head["tab_id"], "tab_label": clean_label,
+        "workspace": origin_label, "recreated_workspace": origin_id is None,
+    }, ensure_ascii=False))
     return 0
 
 
 def cmd_list() -> int:
-    workspaces = {
-        w["workspace_id"]: w.get("label", w["workspace_id"])
-        for w in run_herdr("workspace", "list")["result"].get("workspaces", [])
-    }
-    tabs = run_herdr("tab", "list")["result"].get("tabs", [])
-    panes = run_herdr("pane", "list")["result"].get("panes", [])
-
-    panes_by_tab: dict[str, list[dict]] = {}
-    live_pane_ids: set[str] = set()
-    for p in panes:
-        live_pane_ids.add(p["pane_id"])
-        panes_by_tab.setdefault(p["tab_id"], []).append(p)
-
+    later = find_later_workspace()
     state = load_state()
-    # Prune closed panes
-    pruned = {pid: v for pid, v in state["panes"].items() if pid in live_pane_ids}
-    if len(pruned) != len(state["panes"]):
-        state["panes"] = pruned
+    tabs = run_herdr("tab", "list", "--workspace", later["workspace_id"])["result"].get("tabs", []) if later else []
+    live = {t["tab_id"] for t in tabs}
+    if set(state["tabs"]) - live:
+        state["tabs"] = {k: v for k, v in state["tabs"].items() if k in live}
         save_state(state)
-
     items = []
     for t in tabs:
-        marker = extract_marker(t.get("label", ""))
-        tab_id = t["tab_id"]
-        tab_entries = [v for v in state["panes"].values() if v.get("tab_id") == tab_id]
-        if not marker and not tab_entries:
-            continue
-        marker = marker or tab_entries[0].get("marker", "⏳")
-        ws_id = t["workspace_id"]
-        tab_panes = panes_by_tab.get(tab_id, [])
-        notes = [
-            {"pane_id": e["pane_id"], "marker": e.get("marker", marker), "note": e.get("note", ""), "marked_at": e.get("marked_at", "")}
-            for e in tab_entries
-        ]
-        items.append(
-            {
-                "marker": marker,
-                "workspace_id": ws_id,
-                "workspace": workspaces.get(ws_id, ws_id),
-                "tab_id": tab_id,
-                "tab_label": t.get("label", ""),
-                "agent_status": t.get("agent_status", "unknown"),
-                "pane_count": t.get("pane_count", len(tab_panes)),
-                "pane_ids": [p["pane_id"] for p in tab_panes],
-                "notes": notes,
-            }
-        )
-
-    priority = {"🔥": 0, "👀": 1, "⏳": 2}
-    items.sort(key=lambda x: (priority.get(x["marker"], 9), x["workspace"], x["tab_id"]))
+        entry = state["tabs"].get(t["tab_id"], {})
+        items.append({
+            "marker": extract_marker(t.get("label", "")) or entry.get("marker", "⏳"),
+            "tab_id": t["tab_id"],
+            "tab_label": t.get("label", ""),
+            "agent_status": t.get("agent_status", "unknown"),
+            "pane_count": t.get("pane_count", 1),
+            "from_workspace": entry.get("origin_workspace_label", ""),
+            "note": entry.get("note", ""),
+            "marked_at": entry.get("marked_at", ""),
+        })
+    items.sort(key=lambda x: (PRIORITY.get(x["marker"], 9), x["marked_at"]))
     print(json.dumps({"count": len(items), "items": items}, ensure_ascii=False, indent=2))
     return 0
 
 
 def main(argv: list[str]) -> int:
-    if not argv:
-        return cmd_mark([])
-    sub = argv[0].lower()
-    if sub in ("done", "clear", "unmark", "off"):
-        return cmd_done()
+    sub = argv[0].lower() if argv else ""
+    if sub in ("done", "clear", "unmark", "off", "resume"):
+        return cmd_done(argv[1:])
     if sub in ("list", "ls"):
         return cmd_list()
     if sub == "mark":

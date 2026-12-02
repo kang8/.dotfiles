@@ -1,42 +1,39 @@
 ---
 name: later
-description: Mark the current Herdr tab (and pane when multi-pane) for deferred handling with an emoji prefix (⏳ / 🔥 / 👀), clear the mark when done, or list all deferred tabs across Herdr. Use when the user invokes `/later`, or says they want to defer/snooze/mark this pane for later (晚点看、延后处理、打个标、清除标记、看看有哪些延后的).
+description: Park the current Herdr tab in the shared `Later` workspace (with an urgency marker ⏳ / 🔥 / 👀 and an optional note), bring a parked tab back to its own workspace when work on it resumes, or list what is parked. Use when the user invokes `/later`, or wants to defer this tab (晚点看、延后处理、先放一边), pick a deferred one back up (开始处理、拿回来、清除标记), or see the backlog (看看有哪些延后的).
 argument-hint: '[⏳|🔥|👀|urgent|review] [note] | done | list'
 ---
 
-Mark, clear, or list deferred Herdr tabs/panes so long agent replies can be
-safely left for later without losing track after clicking into the pane.
-
-Run the helper script directly — do not invent ad-hoc `herdr` rename commands:
+The `Later` workspace is the backlog: a tab sitting there is waiting; a tab
+moved out of it is in progress. Every mode goes through the helper, which moves
+every pane of the tab and rebuilds its split layout on arrival:
 
 ```bash
 python3 -I ~/.agents/skills/later/later.py <args>
 ```
 
+Each mode acts on the tab holding the current pane; add `--tab <tab_id>` (IDs
+from `list`) to act on another tab, including from outside Herdr.
+
 ## Modes
 
-- **Mark current tab/pane (default)** — `/later`, `/later 🔥`, `/later 👀`,
-  `/later 晚点看 !1863`, `/later 🔥 今晚 03:30 前必须处理`:
-  - Pass the user's arguments straight through to `later.py` (with no arguments,
-    defaults to `⏳`).
-  - Supported markers & aliases: `⏳` (`wait`/`later`), `🔥`
-    (`urgent`/`hot`/`!`), `👀` (`review`/`check`/`look`).
-  - Always prefixes the Herdr tab label (replacing any existing marker rather
-    than stacking).
-  - If the tab has multiple panes, also prefixes the current pane title and
-    saves the note in `~/.cache/herdr-later/state.json`.
-  - Reply in one short line confirming the new tab label (and note if provided).
+- **Park** — `/later`, `/later 🔥`, `/later 👀 !1863 等 review`: pass the user's
+  arguments straight through. The first argument picks the marker (`⏳` default,
+  aliases `wait`/`later`; `🔥` `urgent`/`hot`/`!`; `👀`
+  `review`/`check`/`look`); the rest is the note. The tab moves to `Later`
+  (created on first use) as `<marker> <label>`, and its origin workspace is
+  saved in `~/.cache/herdr-later/state.json`. Running it on a tab already in
+  `Later` only updates the marker and note. Reply in one line with the new tab
+  label, the workspace it left, and the note.
+- **Resume** — `/later done` (also `resume` / `clear`): moves the tab back to
+  its origin workspace without the marker and focuses it. A workspace closes
+  when its last tab leaves, so the helper reuses a live workspace with the
+  origin's label, or recreates it. Reply in one line with the tab label and
+  workspace.
+- **List** — `/later list` (also `ls`): present the parked tabs ordered by
+  urgency (`🔥` → `👀` → `⏳`, oldest first within each) with tab label, origin
+  workspace, agent status, note, and parked time in UTC+8. Say so when `Later`
+  is empty.
 
-- **Clear mark** — `/later done` (also `clear` / `unmark`):
-  - Run `python3 -I ~/.agents/skills/later/later.py done`.
-  - Clears the current pane's mark; removes the tab prefix once no other marked
-    pane remains in that tab.
-  - Reply in one short line confirming the restored tab label.
-
-- **List all deferred tabs** — `/later list` (also `ls`):
-  - Run `python3 -I ~/.agents/skills/later/later.py list`.
-  - Works even outside Herdr (e.g. from Alma) as long as `herdr` CLI can reach
-    the server.
-  - Present the items grouped or ordered by urgency (`🔥` → `👀` → `⏳`) with
-    workspace, tab label, pane IDs, status, and any saved note. If empty, say
-    there are no deferred tabs.
+A moved pane gets a new ID, while its own processes keep resolving the old
+`HERDR_PANE_ID`, so `/later done` works from the agent inside a parked tab.
