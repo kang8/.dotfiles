@@ -158,6 +158,11 @@
             "command": "sh ~/.claude/hooks/herdr-pane-label.sh clear",
             "timeout": 5,
             "type": "command"
+          },
+          {
+            "command": "python3 -I ~/.claude/hooks/herdr-tab-namer.py",
+            "timeout": 5,
+            "type": "command"
           }
         ],
         "matcher": ""
