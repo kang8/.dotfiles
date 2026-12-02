@@ -6,6 +6,7 @@
     "pr": ""
   },
   "autoCompactEnabled": true,
+  "autoCompactWindow": 200000,
   "autoContinueAtUsageLimit": true,
   "autoScrollEnabled": true,
   "awaySummaryEnabled": false,
@@ -171,6 +172,11 @@
           },
           {
             "command": "sh ~/.claude/hooks/herdr-pane-label.sh running",
+            "timeout": 5,
+            "type": "command"
+          },
+          {
+            "command": "python3 ~/.claude/hooks/idle-compact-nudge.py",
             "timeout": 5,
             "type": "command"
           }
