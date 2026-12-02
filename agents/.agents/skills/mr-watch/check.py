@@ -4,6 +4,8 @@
 Usage:
   check.py [<mr>...]          # GET only; prints a JSON array, stages <state>.pending.json
   check.py --save [<mr>...]   # after the round acted: promote each pending file to the saved state
+Each MR's pace.next_delay_s is the wait before the next round: 270 s after a change, doubling while
+quiet, null once an hour has passed without a change.
 <mr> is an MR URL or group/repo!iid; none means the MR of the branch checked out in the
 current directory. State lives in $TMPDIR/mr-watch/.
 """
@@ -13,11 +15,14 @@ import os
 import re
 import subprocess
 import sys
+import time
 import urllib.parse
 from pathlib import Path
 
 STATE_DIR = Path(os.environ.get("TMPDIR", "/tmp")) / "mr-watch"
 BOT = re.compile(r"bot|renovate", re.I)
+# 270 s keeps the first wait inside the 5-minute prompt cache
+BASE_DELAY_S, GIVE_UP_S = 270, 3600
 
 
 def parse(ref):
@@ -83,6 +88,7 @@ def check(ref, me):
     out["done_new"] = pending["done"] and not prev.get("done")
     if pending["done"]:
         out["quiet"] = not out["done_new"]
+        out["pace"] = {"next_delay_s": None, "quiet_for_s": 0}
         return out, pending
 
     commit = api(host, f"projects/{urllib.parse.quote(project, safe='')}/repository/commits/{sha}")
@@ -146,7 +152,20 @@ def check(ref, me):
     failed_new = out["pipeline"]["changed"] and pl.get("status") == "failed"
     out["quiet"] = not (actionable or out["approvals"]["new"] or out["target"]["conflict_new"] or failed_new
                         or out["ready_new"] or (moved and not out["head"]["moved_by_me"]))
+    out["pace"] = pace(out["first_round"] or not out["quiet"], prev, pending)
     return out, pending
+
+
+def pace(changed, prev, pending):
+    now = time.time()
+    if changed or "last_change_at" not in prev:
+        pending["last_change_at"], pending["delay_s"] = now, BASE_DELAY_S
+    else:
+        pending["last_change_at"], pending["delay_s"] = prev["last_change_at"], 2 * prev["delay_s"]
+    quiet_for = now - pending["last_change_at"]
+    left = GIVE_UP_S - quiet_for
+    return {"next_delay_s": round(min(pending["delay_s"], left)) if left > 0 else None,
+            "quiet_for_s": round(quiet_for)}
 
 
 def save(ref):

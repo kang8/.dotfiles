@@ -51,4 +51,4 @@ Follow Steps 2–5 of `~/.agents/skills/gitlab-mr-description/SKILL.md` against
 template takes precedence over that file's default.
 
 With reviewers set, start watching the MR yourself: invoke the `loop` skill with
-`5m /mr-watch <MR URL>`. No reviewers → no watch.
+`/mr-watch <MR URL>`. No reviewers → no watch.

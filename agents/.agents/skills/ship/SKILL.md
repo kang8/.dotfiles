@@ -132,4 +132,4 @@ reviewer.
 - Drafts updated and posted
 - Anything handed to the user, with the exact `!` command
 - With reviewers set, start the watch yourself and say so: invoke the `loop`
-  skill with `5m /mr-watch <MR URL>`. No reviewers → no watch.
+  skill with `/mr-watch <MR URL>`. No reviewers → no watch.
