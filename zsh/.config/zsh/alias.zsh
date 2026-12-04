@@ -113,3 +113,8 @@ alias cont='claude --continue'
 alias resume='claude-resume'
 alias r='claude-resume'
 alias commit='claude commit'
+
+# Agent shells have no TTY: close stdin and cap runtime so a jira prompt fails fast instead of hanging.
+jira() {
+  if [[ -t 0 ]]; then command jira "$@"; else timeout "${JIRA_TIMEOUT:-120}" "${commands[jira]}" "$@" </dev/null; fi
+}

@@ -63,6 +63,9 @@
 [push]
     autoSetupRemote = true
     default = current
+[branch]
+    # Track only a same-named remote branch: `switch -c feature/x origin/master` gets no upstream.
+    autoSetupMerge = simple
 [alias]
     cleanup = !zsh -c --interactive 'gbda' # use onmyzsh function
     fixup = "!git log -n 15 --pretty=format:'%h %cs |%aL| %s' --no-merges | fzf | cut -c -7 | xargs -o git history fixup"
