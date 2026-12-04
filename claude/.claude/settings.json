@@ -6,7 +6,7 @@
     "pr": ""
   },
   "autoCompactEnabled": true,
-  "autoCompactWindow": 200000,
+  "autoCompactWindow": 300000,
   "autoContinueAtUsageLimit": true,
   "autoScrollEnabled": true,
   "awaySummaryEnabled": false,
