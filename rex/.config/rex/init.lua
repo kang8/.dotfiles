@@ -46,3 +46,21 @@ rex.bind("alt+h", "pane.focus", { direction = "left" })
 rex.bind("alt+j", "pane.focus", { direction = "down" })
 rex.bind("alt+k", "pane.focus", { direction = "up" })
 rex.bind("alt+l", "pane.focus", { direction = "right" })
+
+-- Herdr quote-selection.sh: quote the clipboard into the focused Claude Code draft.
+-- Typed LF inserts a newline in Claude Code but runs the line in a shell, so other panes are skipped.
+local terminal = "com.superlogical.terminal"
+rex.action{
+  name = "quote_selection",
+  title = "Quote Selection into Claude Code",
+  run = function(ctx)
+    local proc = rex.block.call(terminal, "process", { block_id = ctx.block_id })
+    if not (proc and proc.foreground and proc.foreground.argv0 == "claude") then return end
+    local r = rex.exec({ "pbpaste" })
+    local text = r and r.ok and r.stdout:gsub("\n+$", "") or ""
+    if text == "" then return end
+    local quote = ("\n" .. text):gsub("\n", "\n> "):sub(2)
+    rex.block.call(terminal, "write", { block_id = ctx.block_id, data = quote .. "\n\n" })
+  end,
+}
+rex.bind("shift+cmd+r", "quote_selection")
