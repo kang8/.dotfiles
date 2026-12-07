@@ -2,6 +2,8 @@ bindkey '^ ' autosuggest-accept # control + space
 bindkey '^f' forward-char
 bindkey '^[f' forward-word # <alt-f>
 bindkey '^b' backward-char
+bindkey '^a' beginning-of-line
+bindkey '^e' end-of-line
 bindkey '^[b' backward-word
 bindkey '^u' backward-kill-line
 bindkey '^y' yank
