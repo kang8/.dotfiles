@@ -33,7 +33,7 @@ rex.bind("shift+cmd+k", "client.tab.previous")
 rex.bind("shift+cmd+j", "client.tab.next")
 rex.bind("ctrl+q>c", "client.tab.new")
 rex.bind("ctrl+q>g", "session.switch")
-rex.bind("shift+cmd+u", "session.switch")
+rex.bind("shift+cmd+u", "pane.view_activity")
 
 -- kitty
 -- cmd+enter and cmd+w reach the program (kitty: bare map / no_op)
