@@ -46,9 +46,37 @@ scutil() {
   [[ -s $cache ]] && print -r -- "$(<$cache)" || command scutil --get LocalHostName
 }
 
-# oh-my-zsh calls the shim in a subshell, so it cannot unfunction itself.
+# Skip zsh-autopair's stock `autopair-init`, which calls `$(_ap-get-pair $p)` in
+# a subshell for every pair, and pre-set the three widget names so `autopair.zsh`
+# skips its three `$(bindkey ... | cut ...)` forks (~12ms total).
+export AUTOPAIR_INHIBIT_INIT=1
+export AUTOPAIR_SPC_WIDGET=self-insert
+export AUTOPAIR_BKSPC_WIDGET=backward-delete-char
+export AUTOPAIR_DELWORD_WIDGET=backward-kill-word
+
+# fast-syntax-highlighting defaults to ~/.cache/fast-syntax-highlighting and
+# falls back to `mkdir -p ~/.cache/fsh` (~4ms) on every startup when that dir
+# doesn't exist. Point it at the existing ~/.cache/fsh directory directly.
+export FAST_WORK_DIR=${XDG_CACHE_HOME:-$HOME/.cache}/fsh
+
+# `git.plugin.zsh` forks `git version` (~7ms) at startup to check feature gates.
+# Cache the answer keyed on the git binary's mtime, then drop the shim in precmd.
+git() {
+  if [[ $# -eq 1 && $1 == version ]]; then
+    local bin=${commands[git]}
+    local cache=${XDG_CACHE_HOME:-$HOME/.cache}/zsh/git-version
+    if [[ ! -s $cache || $bin -nt $cache ]]; then
+      [[ -d ${cache:h} ]] || command mkdir -p ${cache:h} 2>/dev/null
+      command git version >| $cache 2>/dev/null
+    fi
+    [[ -s $cache ]] && { print -r -- "$(<$cache)"; return 0; }
+  fi
+  command git "$@"
+}
+
+# oh-my-zsh calls the shims in subshells, so they cannot unfunction themselves.
 _omz_speedups_cleanup() {
-  unfunction scutil 2>/dev/null
+  unfunction scutil git 2>/dev/null
   add-zsh-hook -d precmd _omz_speedups_cleanup
   unfunction _omz_speedups_cleanup
 }

@@ -8,14 +8,29 @@
 typeset -g ZSH_EVALCACHE_DIR=${XDG_CACHE_HOME:-$HOME/.cache}/zsh/evalcache
 
 _evalcache() {
-  # Absolute paths (brew) aren't in $commands
-  local bin=${commands[$1]:-$1}
+  # Check absolute paths directly to avoid populating the $commands hash early.
+  local bin=$1
+  if [[ $bin != /* ]]; then
+    bin=${commands[$bin]:-}
+  fi
   [[ -x $bin ]] || return 0
 
   local key=${${(j:-:)@}//[^A-Za-z0-9_-]/_}
   local cache=$ZSH_EVALCACHE_DIR/$key.zsh
 
-  if [[ ! -s $cache || $bin -nt $cache ]]; then
+  local -a deps=($bin)
+  [[ -f $2 ]] && deps+=($2)
+
+  local stale=0 dep
+  if [[ ! -s $cache ]]; then
+    stale=1
+  else
+    for dep in $deps; do
+      [[ $dep -nt $cache ]] && { stale=1; break; }
+    done
+  fi
+
+  if (( stale )); then
     [[ -d $ZSH_EVALCACHE_DIR ]] || command mkdir -p $ZSH_EVALCACHE_DIR 2>/dev/null
     # Write via a temp file: a half-written cache would break every later shell
     if ! "$@" >| $cache.$$ 2>/dev/null || [[ ! -s $cache.$$ ]]; then
