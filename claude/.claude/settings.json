@@ -68,6 +68,16 @@
           }
         ],
         "matcher": "*"
+      },
+      {
+        "hooks": [
+          {
+            "command": "python3 -I ~/.claude/hooks/verify-gate.py record",
+            "timeout": 5,
+            "type": "command"
+          }
+        ],
+        "matcher": "Bash|Skill"
       }
     ],
     "PostToolUseFailure": [
@@ -90,6 +100,11 @@
           },
           {
             "command": "python3 ~/.claude/gitlab-note-guard.py",
+            "type": "command"
+          },
+          {
+            "command": "python3 -I ~/.claude/hooks/verify-gate.py gate",
+            "timeout": 5,
             "type": "command"
           },
           {
