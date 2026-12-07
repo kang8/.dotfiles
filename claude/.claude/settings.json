@@ -356,7 +356,7 @@
   },
   "switchModelsOnFlag": false,
   "theme": "custom:kang8",
-  "timeFormat": "24-hour",
+  "timeFormat": "%Y-%m-%d %H:%M",
   "tui": "fullscreen",
   "verbose": false,
   "worktree": {
