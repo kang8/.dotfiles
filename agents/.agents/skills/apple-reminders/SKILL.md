@@ -44,7 +44,7 @@ apple-reminders add --title "回复 data!2385 的 review" --list 工作 \
   --due "2026-12-02 10:00"
 apple-reminders add --title "拆 migration 为两个 commit" --parent PARENT_ID \
   --notes "先拆 schema 变更"                   # a subtask, in the parent's list
-apple-reminders edit ID --due 2026-12-03     # change only the given fields
+apple-reminders edit ID --due "2026-12-03 10:00" # change only the given fields
 apple-reminders complete ID
 ```
 
@@ -56,10 +56,15 @@ its own:
   one whenever it exists.
 - `--notes`: one or two lines of context and the concrete next step, plus where
   the work lives (repo path, worktree, or session).
-- `--due` only when the user gave a time or one is clearly implied. Resolve
-  relative words (明天, 下周一) against today's date into an absolute
-  `YYYY-MM-DD`, adding `HH:mm` only for a stated time; a time also sets an
-  alert.
+- `--due`: ALWAYS include an explicit `HH:mm` time (`YYYY-MM-DD HH:mm`) on every
+  top-level reminder (subtasks inherit from parent; collection lists like
+  `Blogs`, `Idea`, `电影` do not need due times). A bare date without time does
+  not trigger a notification alert. Resolve relative words (明天, 下周一)
+  against today's date into an absolute `YYYY-MM-DD HH:mm`; if the user did not
+  specify a clock time, default to `10:00` for `工作` reminders (and a sensible
+  time like `10:00` or `20:00` for `生活`/`待办事项`). If no date was given
+  either for an actionable reminder, pick the nearest appropriate date with
+  `HH:mm` (e.g. today or next workday `10:00`).
 - `--list 工作` on every reminder you create, unless the user names another list
   (`生活`, `电影`, `Blogs`, `个人兴趣`, `待办事项`). The CLI would otherwise use
   the system default list.
