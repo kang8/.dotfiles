@@ -17,7 +17,19 @@ This skill posts findings that already exist — usually from a code review you
 just produced in this conversation, or a list the user pasted. If there are no
 findings yet, run the review first (e.g. the `/code-review` flow) and confirm
 the list with the user before posting. Each finding needs: a file path
-(repo-relative), a line, and a comment body.
+(repo-relative), a line, a comment body, and a severity:
+
+- **Important** — a bug this MR adds or makes worse.
+- **Nit** — a minor issue.
+- **Pre-existing** — a bug the MR did not cause; it is never charged to the
+  author.
+
+When you run the review here, read the repo's review rules (`REVIEW.md`,
+`AGENTS.md`, `CLAUDE.md`, `.agents/skills/review/**`) as they are on the MR's
+target branch: `git fetch` then `git show origin/<target_branch>:<path>`, or
+`glab api "projects/<id>/repository/files/<url-encoded-path>/raw?ref=<target_branch>"`.
+The working tree holds the MR's version, and an MR is judged by the rules it was
+written against, never by rules it rewrote.
 
 ## Step 1 — Identify the MR
 
@@ -30,6 +42,14 @@ Run in parallel:
 If no MR is found for the branch, ask the user for the MR iid — do not guess.
 The helper script auto-resolves the MR from the current branch, so you normally
 only need `--mr` when overriding.
+
+Then list the touched files with
+`git diff --name-only origin/<target_branch>...HEAD` and note every **rule
+file** among them for the Step 5 report: `REVIEW.md`, `AGENTS.md`, `CLAUDE.md`,
+`.agents/skills/**`, `.claude/**` (hooks, settings), git hooks (`.githooks/`,
+`.husky/`, `lefthook.yml`, `.pre-commit-config.yaml`), test infrastructure (test
+runner config, shared fixtures and helpers), and CI gates (`.gitlab-ci.yml`,
+`.gitlab/ci/**`, linter config).
 
 ## Step 2 — Map each finding to a diff line (critical)
 
@@ -95,7 +115,9 @@ Note what that does: it names _who the text is for_ — one criterion the author
 can reuse on the next comment like it — and nothing else. Hold that shape:
 
 - Open on the plain verdict, no bold tag prefix (`**[bug]**`, `**[nit]**`) — the
-  user strips them.
+  user strips them. Severity goes in your conversation reply.
+- A Pre-existing finding's verdict says the code predates this MR, so the author
+  reads it as a follow-up candidate.
 - Assert it flatly: "these two lines are unnecessary", not "I'd suggest",
   "perhaps", "it might be worth".
 - Give one reason, the most fundamental. Extra evidence proves you did the
@@ -182,8 +204,11 @@ so leave it gone.
 
 Then tell the user:
 
-- The MR (`!<iid>` + url) and how many drafts you wrote, with the line each
-  landed on.
+- First, when Step 1 found rule files in the diff: a **Rule changes — review by
+  hand** section listing each file and what the MR changes in it. These files
+  decide how this and later changes are judged, so they get the user's own read.
+- The MR (`!<iid>` + url) and how many drafts you wrote, grouped by severity
+  (Important, Nit, Pre-existing), with the line each landed on.
 - That they are **drafts** — visible only to the user until submitted.
 - How to publish: Submit review in the MR UI, **or** ask you to re-run with
   `--publish` (which calls the `draft_notes/bulk_publish` endpoint).
