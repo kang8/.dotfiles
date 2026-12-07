@@ -65,3 +65,54 @@ rex.action{
   end,
 }
 rex.bind("shift+cmd+r", "quote_selection")
+
+-- kitty/herdr ctrl+shift+e: hint the links of the focused pane in a layer laid over it.
+local link_script = os.getenv("HOME") .. "/.config/rex/link-hints.py"
+local function find_rect(node, block_id)
+  if not node then return nil end
+  if node.block_id == block_id then return node.rect end
+  if node.split then
+    return find_rect(node.split.before, block_id) or find_rect(node.split.after, block_id)
+  end
+end
+
+rex.action{
+  name = "link_hints",
+  title = "Open a Link in the Pane",
+  keywords = "hints url hyperlink",
+  run = function(ctx)
+    local view = ctx.block_id and rex.session.view{ session_id = ctx.session_id }
+    if not view then return end
+    local window, rect
+    for _, w in ipairs(view.windows) do
+      for _, layer in ipairs(w.layers or {}) do
+        rect = rect or find_rect(layer.layout, ctx.block_id)
+      end
+      if rect then window = w break end
+    end
+    if not rect then return end
+    -- No layer, and no message to dismiss, when the pane has no links.
+    local check = rex.exec({ "/opt/homebrew/bin/python3", "-I", link_script, "--check", ctx.block_id })
+    if not (check and check.ok) then return end
+    local ok, err = rex.session.new_layer{
+      session_id = ctx.session_id,
+      window_id = window.window_id,
+      bounds = rect,
+      focus = true,
+      layout = rex.layout.block{
+        flavor = "com.superlogical.terminal.shell",
+        options = { command = { "/opt/homebrew/bin/python3", "-I", link_script, ctx.block_id } },
+      },
+    }
+    if not ok then
+      rex.log("error", "link_hints: " .. tostring(err))
+      return
+    end
+    -- No app sizes the layer's terminal, so it stays 80x24; give it the pane's size.
+    local size = rex.block.call(terminal, "size", { block_id = ctx.block_id })
+    if size then
+      rex.block.call(terminal, "resize", { block_id = ok.block_ids[1], columns = size.columns, rows = size.rows })
+    end
+  end,
+}
+rex.bind("ctrl+shift+e", "link_hints")
