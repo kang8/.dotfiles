@@ -1,13 +1,13 @@
 export EDITOR=nvim
 export MANPAGER='nvim +Man!'
 export LC_ALL=en_US.UTF-8
-export ZSH=~/.config/zsh/.oh-my-zsh
+export ZSH_PLUGINS_DIR=$HOME/.local/share/zsh/plugins
 
 # herdr renders OSC 8 links, but TERM_PROGRAM=herdr is on no hyperlink
 # allowlist, so Claude Code would print "text (url)" instead
 [[ $TERM_PROGRAM == herdr ]] && export FORCE_HYPERLINK=1
 
-# Drop oh-my-zsh's hostname from the dump path: Bonjour renames orphan the cache
+# Stable zcompdump path independent of Bonjour hostname renames
 export ZSH_COMPDUMP="$ZDOTDIR/.zcompdump-$ZSH_VERSION"
 
 # fzf -- mirrored in kitty.conf for the overlays kitty launches itself

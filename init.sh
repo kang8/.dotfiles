@@ -92,26 +92,21 @@ zsh ~/.zshrc
 ########
 # ZSH
 ########
-ZSH="${HOME}/.config/zsh/.oh-my-zsh"
-
-if [[ -d ${ZSH} ]]; then
-    echo "oh-my-zsh is already installed."
-else
-    echo "Install oh-my-zsh..."
-    git clone --depth=1 https://github.com/ohmyzsh/ohmyzsh.git ${ZSH}
-fi
+ZSH_PLUGINS_DIR="${HOME}/.local/share/zsh/plugins"
+mkdir -p "${ZSH_PLUGINS_DIR}"
 
 install_zsh_plugin() {
     local name=$1 repo=$2
-    local dest="${ZSH}/custom/plugins/${name}"
+    local dest="${ZSH_PLUGINS_DIR}/${name}"
     if [[ -d "$dest" ]]; then
         echo "${name} is already installed."
     else
-        echo "Install zsh plug: ${name}..."
+        echo "Install zsh plugin: ${name}..."
         git clone --depth=1 "$repo" "$dest"
     fi
 }
 
+install_zsh_plugin zsh-defer https://github.com/romkatv/zsh-defer.git
 install_zsh_plugin zsh-autosuggestions https://github.com/zsh-users/zsh-autosuggestions
 install_zsh_plugin fzf-tab https://github.com/Aloxaf/fzf-tab.git
 install_zsh_plugin z.lua https://github.com/skywind3000/z.lua.git

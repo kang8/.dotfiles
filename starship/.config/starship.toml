@@ -2,10 +2,8 @@
 "$schema" = 'https://starship.rs/config-schema.json'
 
 add_newline = false
-right_format = """
-${custom.git_master_status}\
-${time}
-"""
+# Right prompt (`git_master_status` + time) is rendered asynchronously in zsh
+# via `rprompt-async.zsh` so Starship only runs once per prompt.
 
 [character]
 success_symbol = '\$'
@@ -22,10 +20,6 @@ fish_style_pwd_dir_length = 1
 [git_branch]
 symbol = ''
 truncation_symbol = ''
-
-[time]
-format = '[$time]($style) '
-disabled = false
 
 [git_status]
 format = '([$all_status$ahead_behind]($style))'
@@ -55,62 +49,6 @@ symbol = '☸ '
 style = 'cyan bold'
 detect_files = ['Chart.yaml', 'skaffold.yaml', 'kustomization.yaml', 'Tiltfile', 'devspace.yaml']
 detect_folders = ['k8s', 'kubernetes', 'helm', 'kustomize', 'manifests']
-
-[custom.git_master_status]
-require_repo = true # only a gate; `when` is what triggers the module
-when = true
-command = '''
-# remote default branch, e.g. origin/main
-base=$(git symbolic-ref --short refs/remotes/origin/HEAD 2>/dev/null || echo 'origin/master')
-
-current_branch=$(git symbolic-ref --short HEAD 2>/dev/null)
-
-# stacked branch: show position like GitLab's "1 of 2", compare against the parent
-# recorded by `git stack-parent`
-label=''
-if [[ -n $current_branch ]]; then
-  read -r pos total < <(git config --get-regexp '^branch\..*\.stackparent$' | awk -v cur="$current_branch" '
-    { b = substr($1, 8, length($1) - 19); parent[b] = $2; child[$2] = b }
-    END {
-      u = 0; b = cur; while ((b in parent) && u < 20) { b = parent[b]; u++ }
-      d = 0; b = cur; while ((b in child) && d < 20) { b = child[b]; d++ }
-      print u + 1, u + 1 + d
-    }')
-  [[ $total -gt 1 ]] && label=$'\uebd2'" $pos/$total "
-fi
-parent=$([[ -n $current_branch ]] && git config "branch.$current_branch.stackParent")
-if [[ -n $parent ]]; then
-  # remote branch deleted after fetch --prune: the parent was likely merged
-  if ! git rev-parse -q --verify "refs/remotes/origin/$parent" >/dev/null; then
-    echo "${label}gone"
-    exit 0
-  fi
-  base=$parent
-  git rev-parse -q --verify "refs/heads/$parent" >/dev/null || base="origin/$parent"
-fi
-
-if [[ -n $current_branch && $current_branch != "${base#origin/}" ]]; then
-  if git merge-base --is-ancestor HEAD "$base" 2>/dev/null; then
-    echo "${label}merged"
-    exit 0
-  fi
-fi
-
-ahead=$(git rev-list --count "$base"..HEAD 2>/dev/null || echo "0")
-behind=$(git rev-list --count HEAD.."$base" 2>/dev/null || echo "0")
-
-if [[ $ahead -gt 0 && $behind -gt 0 ]]; then
-  echo "$label⇡$ahead⇣$behind"
-elif [[ $ahead -gt 0 ]]; then
-  echo "$label⇡$ahead"
-elif [[ $behind -gt 0 ]]; then
-  echo "$label⇣$behind"
-else
-  echo "$label"
-fi
-'''
-format = '[$output]($style) '
-style = 'red'
 
 ############
 # Disabled #

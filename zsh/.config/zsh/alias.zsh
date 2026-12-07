@@ -57,7 +57,7 @@ if command -v git &> /dev/null; then
     alias unset-git-hook-path='git config --global --unset core.hooksPath'
     alias grbomi='git rebase origin/$(git_main_branch) --interactive'
 
-    unalias gco
+    unalias gco 2>/dev/null
     function gco() {
         if [ $# -eq 0 ]; then # if not set parameter
             git branch --sort=-committerdate | fzf --cycle | xargs git checkout
