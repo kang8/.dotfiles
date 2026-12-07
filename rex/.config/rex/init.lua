@@ -56,7 +56,8 @@ rex.action{
   run = function(ctx)
     local proc = rex.block.call(terminal, "process", { block_id = ctx.block_id })
     if not (proc and proc.foreground and proc.foreground.argv0 == "claude") then return end
-    local r = rex.exec({ "pbpaste" })
+    -- The server has no LANG, so pbpaste turns non-ASCII into "?"; force UTF-8.
+    local r = rex.exec({ "/usr/bin/env", "LANG=en_US.UTF-8", "pbpaste" })
     local text = r and r.ok and r.stdout:gsub("\n+$", "") or ""
     if text == "" then return end
     local quote = ("\n" .. text):gsub("\n", "\n> "):sub(2)
