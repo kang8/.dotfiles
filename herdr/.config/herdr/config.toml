@@ -49,6 +49,12 @@ type = "shell"
 command = '$HOME/.config/herdr/send-text.sh "\033[107;11u"'
 description = "send Claude Code status in nvim"
 
+[[keys.command]]
+key = "cmd+shift+r"
+type = "shell"
+command = "$HOME/.config/herdr/quote-selection.sh"
+description = "quote the selection into the Claude Code draft"
+
 # kitty's ctrl+shift+e reads the whole herdr screen; this hints the focused
 # pane. Run `herdr plugin link ~/.config/herdr/link-hints` once.
 [[keys.command]]
