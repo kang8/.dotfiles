@@ -18,8 +18,11 @@ When unsure of a technical detail, say so, look it up, and cite the source (URL,
 
 ## Links
 
-Link every remote object you name in a reply, short refs like `data!2391`
+Link every remote object you name in a reply, short refs like `repo!123`
 included (MR, note, commit, pipeline, job, ticket, Sentry issue, Inngest run,
 Slack message), as `[label](web URL)`, and every local file as a repo-relative
-`path:line`. When an object has no URL yet (an unpushed commit, an unpublished
+`path:line`. For an object with a title (MR, ticket, Sentry issue), the label
+pairs the ref with its live title, e.g.
+`[repo!123 Fix the login redirect](URL)`, so the reader knows what it is without
+opening it. When an object has no URL yet (an unpushed commit, an unpublished
 draft note), say so and link its nearest parent.
