@@ -40,7 +40,7 @@ the user did not ask, offer it and wait.
 ```bash
 apple-reminders add --title "回复 data!2385 的 review" --list 工作 \
   --url https://gitlab.rightcapital.io/platform/data/-/merge_requests/2385 \
-  --notes "Reviewer 要求拆分 migration；下一步：拆成两个 commit。工作在 ~/Projects/data.yodlee" \
+  --notes "$(printf '下一步：按 reviewer 要求把 migration 拆成两个 commit\nworktree：~/Projects/data.yodlee')" \
   --due "2026-12-02 10:00"
 apple-reminders add --title "拆 migration 为两个 commit" --parent PARENT_ID \
   --notes "先拆 schema 变更"                   # a subtask, in the parent's list
@@ -54,8 +54,12 @@ its own:
 - `--title`: a terse label in the user's language.
 - `--url`: the MR, ticket, Slack message, or thread the task is about. Attach
   one whenever it exists.
-- `--notes`: one or two lines of context and the concrete next step, plus where
-  the work lives (repo path, worktree, or session).
+- `--notes`: at most three short lines, one fact per line, the next step first
+  (`下一步：…`), then only what that step needs (an ID, the worktree path).
+  Reminders.app shows notes as one wrapped block, so a long paragraph is
+  unreadable: leave out progress history, results already confirmed, and URLs
+  (the link goes in `--url`); put detail in a `logs/` or `wiki/` file and name
+  its path.
 - `--due`: ALWAYS include an explicit `HH:mm` time (`YYYY-MM-DD HH:mm`) on every
   top-level reminder (subtasks inherit from parent; collection lists like
   `Blogs`, `Idea`, `电影` do not need due times). A bare date without time does
