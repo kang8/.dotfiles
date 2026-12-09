@@ -16,9 +16,9 @@ An empty staged diff is fine here, unlike in Step 1: it means a reword.
 `HEAD` overrides it. A merge commit amends as cleanly as any other, and the
 reflog keeps the commit you replaced.
 
-Never offer a separate follow-up commit as the safer alternative to rewriting.
-The user picked the destination; a second commit is a different history than the
-one they asked for.
+The user picked the destination, so rewrite `HEAD` rather than offering a
+follow-up commit; a second commit is a different history than the one they asked
+for.
 
 ## 2 — Name the shape
 
@@ -40,8 +40,7 @@ rather than two events stitched together.
 
 Rank your sources: the staged diff and `git show --stat HEAD` are ground truth
 for what the commit will contain; the old message supplies the parts still
-accurate; any words after `amend` carry the user's intent, which a forked run
-has no other way to see.
+accurate; any words after `amend` carry the user's intent.
 
 The message describes the final state of the change, as if it had been written
 that way the first time.

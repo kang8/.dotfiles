@@ -50,5 +50,5 @@ Follow Steps 2–5 of `~/.agents/skills/gitlab-mr-description/SKILL.md` against
 `HEAD`. A repo instruction or memory that sets the description's language or
 template takes precedence over that file's default.
 
-With reviewers set, start watching the MR yourself: invoke the `loop` skill with
-`/mr-watch <MR URL>`. No reviewers → no watch.
+With reviewers set, start the watch as the `mr-watch` skill's "Starting the
+watch" describes. No reviewers → no watch.

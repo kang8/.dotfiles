@@ -79,9 +79,11 @@ both sides' **intent**: the upstream commits on the file
 (`git log --oneline OLD_HEAD..<target> -- <file>`) and the commit being replayed
 (`git log -1 REBASE_HEAD`).
 
-- **Lockfile** (`uv.lock`, `pnpm-lock.yaml`, ...): `git checkout --ours <file>`
-  (mid-rebase, "ours" is upstream), then regenerate with the project's lock
-  command to re-apply the branch's dependency changes.
+- **Lockfile** (`uv.lock`, `pnpm-lock.yaml`, ...): the global `merge=lockfile`
+  driver (`~/.gitattributes-global`) keeps upstream's copy without stopping, so
+  the lock is stale after any rebase that touched a manifest. Once the rebase
+  finishes, run the project's lock command (`pnpm install`, `uv lock`, ...) to
+  re-apply the branch's dependency changes, and commit the result.
 - **Copy**: the replayed commit's subject matches a commit in
   `OLD_HEAD..<target>`, such as the old copy of a rewritten parent commit. Show
   both, and ask before `git rebase --skip`.

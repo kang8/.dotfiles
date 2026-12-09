@@ -1,6 +1,6 @@
 ---
 name: ship
-description: Bring the current branch's MR up to date in one pass — one commit on a fresh target, pushed, with the commit message, MR description and draft replies rewritten for the final code.
+description: Bring the current branch's MR up to date in one pass — one commit on a fresh target, pushed, with the commit message, MR description and draft replies rewritten for the final code. Use for /ship, or when the user asks to push the MR's final state (推上去, 更新 MR).
 ---
 
 You are shipping the current branch's MR. Done means: the branch is one commit
@@ -131,5 +131,5 @@ reviewer.
 - One line on what the rewritten description and message changed
 - Drafts updated and posted
 - Anything handed to the user, with the exact `!` command
-- With reviewers set, start the watch yourself and say so: invoke the `loop`
-  skill with `/mr-watch <MR URL>`. No reviewers → no watch.
+- With reviewers set, start the watch as the `mr-watch` skill's "Starting the
+  watch" describes, and say so. No reviewers → no watch.

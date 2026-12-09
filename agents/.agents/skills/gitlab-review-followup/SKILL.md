@@ -47,8 +47,7 @@ verdict, planned change — then implement the agreed threads. For **partly** an
 ## 3. Change
 
 Scope every edit to a thread; a cleanup no thread asked for belongs in its own
-change. Run the repo's verification loop from its `AGENTS.md` / `CLAUDE.md` and
-report failures with their output.
+change. The repo's checks run in `ship`'s Verify step, before the push.
 
 ## 4. Draft the replies
 

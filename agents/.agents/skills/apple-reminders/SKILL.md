@@ -1,6 +1,6 @@
 ---
 name: apple-reminders
-description: Read and write the user's Apple Reminders (提醒事项) as JSON — lists, 待办, overdue and due-today items (到期提醒), search by title, each reminder's URL, notes and subtasks; add, edit and complete reminders. Use whenever the user mentions Reminders, asks you to act on a reminder, or asks to capture something for later (记一下, 提醒我, 加到提醒事项, 后面处理, 回头看, 下周记得, remind me, add a reminder).
+description: Read and write the user's Apple Reminders (提醒事项) as JSON — lists, 待办, overdue and due-today items (到期提醒), search by title, each reminder's URL, notes and subtasks; add, edit and complete reminders. Use whenever the user mentions Reminders, asks you to act on a reminder, or asks to capture something for later (记一下, 提醒我, 加到提醒事项, 下周记得, remind me, add a reminder).
 ---
 
 Use the `apple-reminders` CLI (EventKit plus private ReminderKit for the URL
@@ -60,15 +60,14 @@ its own:
   unreadable: leave out progress history, results already confirmed, and URLs
   (the link goes in `--url`); put detail in a `logs/` or `wiki/` file and name
   its path.
-- `--due`: ALWAYS include an explicit `HH:mm` time (`YYYY-MM-DD HH:mm`) on every
-  top-level reminder (subtasks inherit from parent; collection lists like
-  `Blogs`, `Idea`, `电影` do not need due times). A bare date without time does
-  not trigger a notification alert. Resolve relative words (明天, 下周一)
-  against today's date into an absolute `YYYY-MM-DD HH:mm`; if the user did not
-  specify a clock time, default to `10:00` for `工作` reminders (and a sensible
-  time like `10:00` or `20:00` for `生活`/`待办事项`). If no date was given
-  either for an actionable reminder, pick the nearest appropriate date with
-  `HH:mm` (e.g. today or next workday `10:00`).
+- `--due`: give every top-level reminder an explicit `YYYY-MM-DD HH:mm`, since a
+  bare date triggers no notification. Subtasks inherit the parent's; collection
+  lists like `Blogs`, `Idea`, `电影` need no due time. Resolve relative words
+  (明天, 下周一) against today's date into an absolute `YYYY-MM-DD HH:mm`; if
+  the user did not specify a clock time, default to `10:00` for `工作` reminders
+  (and a sensible time like `10:00` or `20:00` for `生活`/`待办事项`). If no
+  date was given either for an actionable reminder, pick the nearest appropriate
+  date with `HH:mm` (e.g. today or next workday `10:00`).
 - `--list 工作` on every reminder you create, unless the user names another list
   (`生活`, `电影`, `Blogs`, `个人兴趣`, `待办事项`). The CLI would otherwise use
   the system default list.

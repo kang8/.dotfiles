@@ -23,12 +23,17 @@ Run in parallel:
 
 ## Step 2 — Determine the squash base
 
-Pick the first option that resolves:
+Squash against the branch's target, freshly fetched: `@{upstream}` is usually
+`origin/<same branch>` and a local `master` may be stale, so neither works as
+the base.
 
-1. `@{upstream}` exists → `BASE=$(git merge-base HEAD @{upstream})`
-2. Local `master` exists → `BASE=$(git merge-base HEAD master)`
-3. Local `main` exists → `BASE=$(git merge-base HEAD main)`
-4. Otherwise → ask the user which branch to squash against. Do not guess.
+1. Target: the MR's `target_branch`
+   (`glab mr view -F json | jq -r .target_branch`) when the branch has an MR,
+   else the remote default (`git symbolic-ref --short refs/remotes/origin/HEAD`,
+   minus `origin/`). Neither resolves → ask the user which branch to squash
+   against.
+2. `git fetch origin <target>`, then
+   `BASE=$(git merge-base HEAD origin/<target>)`.
 
 Then check `git rev-list --count "$BASE"..HEAD`:
 
@@ -59,8 +64,8 @@ Run in parallel:
   characters. It becomes the MR title, so it has to read at a glance.
 - Add a body paragraph or two for the _why_, lists, and before → after mappings
   when the change is non-trivial.
-- Do **not** mention agents, AI, or Claude. Do **not** add `Co-Authored-By`
-  lines unless the user asks.
+- Write it as the user would: no mention of agents, AI, or Claude, and no
+  `Co-Authored-By` line unless they ask for one.
 
 ## Step 5 — Squash and commit
 
@@ -72,23 +77,11 @@ EOF
 )"
 ```
 
-Never use `--no-verify`, `--no-gpg-sign`, `--amend`, or
-`-c commit.gpgsign=false`. If a pre-commit hook fails, investigate and fix the
-underlying issue, then try the commit again — do not bypass the hook.
+Let the hooks and the signing run; skipping either is the user's call. When a
+pre-commit hook fails, fix the cause, re-stage, and re-run the same commit. A
+signing failure goes to the user with its error.
 
-## Step 6 — Handle the gpg-in-sandbox failure
-
-If the commit fails with output like `gpg: ... Operation not permitted` on paths
-under `~/.gnupg/`:
-
-- This is the Claude Code sandbox blocking gpg from reaching its keyring, not a
-  real gpg failure. Briefly tell the user, mention that they can use `/sandbox`
-  to manage restrictions, and retry the exact same `git commit` command **once**
-  with the Bash tool's `dangerouslyDisableSandbox: true` parameter.
-- Any other gpg failure (no signing key configured, expired key, wrong key id,
-  etc.) → surface the error to the user. Do not silently disable signing.
-
-## Step 7 — Report and stop
+## Step 6 — Report and stop
 
 Run `git log --oneline "$BASE"..HEAD` and `git status -sb` to confirm.
 
@@ -101,5 +94,4 @@ Tell the user:
 - A one-line reminder that publishing requires `git push --force-with-lease`
   when they are ready.
 
-Do **not** push. Do **not** ask about pushing — the user has chosen to publish
-themselves.
+The run ends at the local commit; the user publishes it.

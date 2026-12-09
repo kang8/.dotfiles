@@ -1,6 +1,6 @@
 ---
 name: mr-catch-up
-description: Catch an MR up with its target branch after it falls behind or conflicts, usually after Renovate's lockfile bumps land on master. Rebases in the MR's worktree, regenerates the lock, runs the repo's checks, force-pushes, reports the pipeline. Use for "rebase 这个 MR", "MR 冲突了", "和 master 冲突", "renovate 冲突".
+description: Catch an MR up with its target branch after it falls behind or conflicts, usually after Renovate's lockfile bumps land on master. Use for "rebase 这个 MR", "MR 冲突了", "和 master 冲突", "renovate 冲突".
 argument-hint: '<MR URL or group/repo!iid>'
 ---
 

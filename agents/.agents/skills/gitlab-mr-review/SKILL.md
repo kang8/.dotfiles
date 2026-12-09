@@ -8,8 +8,8 @@ You are publishing a set of code-review findings to a GitLab MR as **draft
 notes** — the "add to review" flow, where comments accumulate unpublished until
 the reviewer submits the whole review.
 
-Per the user's global rules, always use the `glab` CLI for GitLab — never raw
-`curl`. The helper script in this skill wraps `glab api`.
+Call GitLab through `glab api`; it carries the auth and host. The helper script
+in this skill wraps it.
 
 ## Step 0 — Have findings ready
 
@@ -51,7 +51,7 @@ file** among them for the Step 5 report: `REVIEW.md`, `AGENTS.md`, `CLAUDE.md`,
 runner config, shared fixtures and helpers), and CI gates (`.gitlab-ci.yml`,
 `.gitlab/ci/**`, linter config).
 
-## Step 2 — Map each finding to a diff line (critical)
+## Step 2 — Map each finding to a diff line
 
 **Every finding is inline: it carries a `file` and at least one line number.** A
 finding with neither `new_line` nor `old_line` lands as an MR-level draft note,
@@ -71,14 +71,16 @@ with a successful-looking 200:
 
 Line numbers are 1-based and refer to the file _as it appears in the diff_
 (new-file numbering for added/context lines; old-file numbering for removed).
-When in doubt for a touched file, `git diff master...HEAD -- <file>` and read
-the hunk headers to confirm which side a line lives on.
+When in doubt for a touched file, run
+`git diff origin/<target_branch>...HEAD -- <file>` (after
+`git fetch origin <target_branch>`) and read the hunk headers to confirm which
+side a line lives on.
 
-Always give lines in that local `master...HEAD` numbering, even when the MR page
-shows different numbers. The Changes tab defaults to the merge-ref diff (the MR
-merged into the current target HEAD), so once master changes a touched file its
-numbers drift from yours. The script detects this and re-maps each line onto the
-merge ref itself.
+Give lines in that `origin/<target_branch>...HEAD` numbering, even when the MR
+page shows different numbers. The Changes tab defaults to the merge-ref diff
+(the MR merged into the current target HEAD), so once master changes a touched
+file its numbers drift from yours. The script detects this and re-maps each line
+onto the merge ref itself.
 
 ## Step 3 — Write the findings JSON
 

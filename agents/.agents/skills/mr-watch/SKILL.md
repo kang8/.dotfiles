@@ -1,6 +1,6 @@
 ---
 name: mr-watch
-description: One round of watching this session's GitLab MR after reviewers are set — answer new review comments with code and draft replies, catch up conflicts, fix failed pipelines, report approvals. Runs self-paced under `/loop /mr-watch`, which the session starts itself after opening or shipping an MR with reviewers. Use also when the user asks to watch or monitor an MR (盯着 MR, 监控 MR).
+description: One round of watching this session's GitLab MR for new review comments, conflicts, failed pipelines and approvals; runs under `/loop /mr-watch`. Use when an MR this session opened or shipped gets reviewers, or when the user asks to watch an MR (盯着 MR, 监控 MR).
 argument-hint: '[MR URL or group/repo!iid]...'
 ---
 

@@ -8,7 +8,7 @@ You are writing the description of a GitLab MR; Step 1 opens it if the branch
 has none. The reviewer reads the diff too — the description earns its space only
 by carrying what the diff cannot.
 
-Use the `glab` CLI for every GitLab call, never raw `curl`.
+Call GitLab through `glab`; it carries the auth and host.
 
 ## Step 1 — Locate the MR
 
@@ -26,8 +26,9 @@ No MR for the branch → open one with Steps 1–2 of
 
 ## Step 2 — Read the diff
 
-`git show --stat <sha>` for a single-commit branch, `git diff master...HEAD`
-otherwise, then read the hunks of every changed file.
+`git show --stat <sha>` for a single-commit branch, otherwise
+`git fetch origin <target_branch>` and `git diff origin/<target_branch>...HEAD`,
+then read the hunks of every changed file.
 
 Done when every changed file is accounted for in your model of the change.
 
@@ -93,14 +94,12 @@ check and its result.
 
 ## Step 4 — Visuals
 
-Invoke the `show-me` skill to choose the form: its "smallest view that makes the
-point" heuristic is exactly the bar here, and its pseudocode / call-tree /
-file-tree / `diff` sketches all paste straight into a description.
+Add a visual only when it replaces a paragraph: the smallest view that makes the
+point (pseudocode, call tree, file tree, a `diff` sketch). The `show-me` skill
+has more forms if none of these fits.
 
-Two of its options are dead in this destination — **`gitlab.rightcapital.io`
-(self-hosted) renders neither `` ```mermaid `` nor a standalone HTML artifact**;
-mermaid prints as raw source. Where `show-me` would reach for a mermaid graph,
-translate it into plain text:
+`gitlab.rightcapital.io` (self-hosted) renders neither `` ```mermaid `` nor a
+standalone HTML artifact; mermaid prints as raw source. Use plain text instead:
 
 - a `` ```text `` block with `█` bars for a funnel or any single-metric
   breakdown; scale the bars to a fixed width (24 chars = 100%) so the shrink is
@@ -109,9 +108,6 @@ translate it into plain text:
   shape
 - a table when two dimensions are **orthogonal** — a 2×2 grid shows that the
   levers multiply, where a 4-row list reads as four competing alternatives
-
-Mermaid loses nothing worth having: its node size cannot encode a value, so a
-scaled ASCII bar carries more of a funnel than a flowchart does.
 
 Keep every line under 80 columns: the description pane narrows when a diff is
 open beside it.

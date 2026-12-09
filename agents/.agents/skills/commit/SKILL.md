@@ -3,15 +3,7 @@ name: commit
 description: Commit staged changes using the project's conventions, branching first when its workflow calls for it.
 disable-model-invocation: true
 argument-hint: '[amend [intent]]'
-context: fork
-agent: general-purpose
 ---
-
-> Runs in a forked subagent (background) on the skill body alone — the live
-> conversation is not inherited. Everything you need comes from git, the active
-> CLAUDE.md files, or the argument quoted in Step 0. When a ticket id or
-> branching hint isn't discoverable there, say so in the final report rather
-> than asking.
 
 You are creating a git commit from currently staged changes, following the
 active project's conventions.
@@ -34,8 +26,7 @@ Route on it before running anything:
 - **Empty** → carry on with Step 1.
 - **Starts with `amend`** → `AMEND.md` in this skill's directory is the whole
   run: read it and follow it in place of every step below. Any words after
-  `amend` are the user's intent for the rewrite — carry them with you, since
-  `AMEND.md` is read from disk and cannot see the argument itself.
+  `amend` are the user's intent for the rewrite.
 - **Anything else** → report the argument as unrecognised, name the two accepted
   forms, and stop.
 
@@ -114,15 +105,14 @@ EOF
 ```
 
 Let the hooks and the signing run — skipping either is the user's call, not
-yours. When a pre-commit hook fails, investigate it and put the fix in a **new**
-commit.
+yours. When a pre-commit hook fails, no commit was made: fix the cause,
+re-stage, and re-run the same `git commit`.
 
 ## Step 6 — Verify and report
 
 Run `git status` to confirm the commit landed.
 
-Return a concise final report — this is the subagent's result, surfaced back to
-the main conversation:
+Report:
 
 - Short SHA, and the branch name if you created one
 - Any ticket id you could not determine, or a branch/no-branch judgement call
