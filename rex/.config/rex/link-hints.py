@@ -4,7 +4,7 @@ init.lua checks the pane has links, then runs this in a layer laid over it:
     python3 -I link-hints.py --check BLOCK_ID
     python3 -I link-hints.py BLOCK_ID
 The layer redraws the pane from its vt format, colors kept, and writes a
-letter label at the start of each link. The vt format keeps OSC 8, so a
+letter label in front of each link, pushing the rest of the line right. The vt format keeps OSC 8, so a
 hyperlink's URL is recoverable; plain URLs are matched in the text.
 """
 
@@ -50,24 +50,29 @@ def width(ch):
 
 
 def scan(row, line):
-    """Return [(row, col, url)] for the links that start on this line."""
-    links, text, cols, spans = [], [], [], []
+    """Return [(row, col, offset, url)] for the links that start on this line.
+
+    offset is the index in line where a label can be inserted before the link.
+    """
+    links, text, cols, offsets, spans = [], [], [], [], []
     col, pos, osc_start = 0, 0, None
 
-    def add_text(s):
+    def add_text(start, end):
         nonlocal col
-        for ch in s:
-            text.append(ch)
+        for i in range(start, end):
+            text.append(line[i])
             cols.append(col)
-            col += width(ch)
+            offsets.append(i)
+            col += width(line[i])
 
     for m in ESCAPE.finditer(line):
-        add_text(line[pos:m.start()])
+        add_text(pos, m.start())
         pos = m.end()
         if m.group(2) == 'C':  # cursor forward, which vt uses for runs of spaces
             n = int(m.group(1) or 1)
             text.extend(' ' * n)
             cols.extend(range(col, col + n))
+            offsets.extend([m.start()] * n)
             col += n
         elif m.group(3) is not None:
             if osc_start is not None:
@@ -75,9 +80,9 @@ def scan(row, line):
                 osc_start = None
             url = URI.match(m.group(3))
             if url:
-                links.append((row, col, url.group()))
+                links.append((row, col, m.start(), url.group()))
                 osc_start = col
-    add_text(line[pos:])
+    add_text(pos, len(line))
     if osc_start is not None:
         spans.append((osc_start, col))
 
@@ -85,7 +90,7 @@ def scan(row, line):
     for m in URL.finditer(''.join(text)):
         start = cols[m.start()]
         if not any(a <= start < b for a, b in spans):
-            links.append((row, start, m.group().rstrip(TRAILING)))
+            links.append((row, start, offsets[m.start()], m.group().rstrip(TRAILING)))
     return links
 
 
@@ -97,7 +102,7 @@ def labels(n):
 
 
 def carried_style(hidden):
-    """Return the SGR still in effect after the lines cut off above the layer."""
+    """Return the SGR still in effect after the given text."""
     style = []
     for m in SGR.finditer('\n'.join(hidden)):
         if m.group(1) in ('', '0'):
@@ -110,15 +115,22 @@ def carried_style(hidden):
 def draw(out, hidden, lines, hints, typed):
     # The layer can be shorter than the pane; show its bottom rows.
     top = max(0, len(lines) - os.get_terminal_size().lines)
-    buf = ['\x1b[0m\x1b[2J\x1b[H', carried_style(hidden + lines[:top])]
-    for i, line in enumerate(lines[top:]):
-        buf.append(f'\x1b[{i + 1};1H{line}')
+    inserts = {}
     for label, places in hints.items():
         if label.startswith(typed):
-            for row, col in places:
-                if row >= top:
-                    buf.append(f'\x1b[{row - top + 1};{col + 1}H'
-                               f'{TYPED_STYLE}{typed}{HINT_STYLE}{label[len(typed):]}')
+            for row, offset in places:
+                inserts.setdefault(row, []).append((offset, label))
+    above = carried_style(hidden)
+    buf = ['\x1b[0m\x1b[2J\x1b[H', carried_style([above] + lines[:top])]
+    for row in range(top, len(lines)):
+        line = lines[row]
+        # Splice from the right so earlier offsets stay valid.
+        for offset, label in sorted(inserts.get(row, []), reverse=True):
+            # Restore the pane's style after the label.
+            style = carried_style([above] + lines[:row] + [line[:offset]])
+            line = (f'{line[:offset]}{TYPED_STYLE}{typed}{HINT_STYLE}{label[len(typed):]}'
+                    f'\x1b[0m{style}{line[offset:]}')
+        buf.append(f'\x1b[{row - top + 1};1H{line}')
     buf.append('\x1b[0m')
     out.write(''.join(buf))
     out.flush()
@@ -127,13 +139,13 @@ def draw(out, hidden, lines, hints, typed):
 def pick(hidden, lines, links):
     # Same URL, same label; the bottom-most link gets the first letter.
     order = []
-    for _, _, url in sorted(links, reverse=True):
+    for _, _, _, url in sorted(links, reverse=True):
         if url not in order:
             order.append(url)
     label_of = dict(zip(order, labels(len(order))))
     hints, url_of = {}, {}
-    for row, col, url in links:
-        hints.setdefault(label_of[url], []).append((row, col))
+    for row, _, offset, url in links:
+        hints.setdefault(label_of[url], []).append((row, offset))
         url_of[label_of[url]] = url
 
     out, fd = sys.stdout, sys.stdin.fileno()
