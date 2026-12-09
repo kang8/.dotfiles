@@ -91,6 +91,10 @@ rex.action{
       if rect then window = w break end
     end
     if not rect then return end
+    -- Zoom keeps the layout rects; a zoomed pane fills the window.
+    if ctx.block_id == window.zoomed_block_id or ctx.block_id == window.tiled_zoomed_block_id then
+      rect = { 0, 0, 1, 1 }
+    end
     -- No layer, and no message to dismiss, when the pane has no links.
     local check = rex.exec({ "/opt/homebrew/bin/python3", "-I", link_script, "--check", ctx.block_id })
     if not (check and check.ok) then return end
