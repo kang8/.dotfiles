@@ -22,6 +22,8 @@ import unicodedata
 SOCK = os.environ['HERDR_SOCKET_PATH']
 PLUGIN = os.environ['HERDR_PLUGIN_ID']
 PICK_TIMEOUT = 600
+# Home row first, then the top and bottom rows.
+ALPHABET = 'fjdkslaghrueiwovmcn'
 
 URL_START = re.compile(r'[A-Za-z][A-Za-z0-9+.-]*://|www\.')
 # pane.read --format ansi: SGR runs, and any other escape to drop.
@@ -143,16 +145,37 @@ def find_links(pane, lines, runs):
     ]
 
 
+def label_lengths(n, k=len(ALPHABET)):
+    """Return the length of each --prefix-free label the kitten gives n matches, in its order.
+
+    It keeps the fewest letters p as prefixes, so k - p labels are single
+    letters and the rest are two.
+    """
+    if n <= k:
+        return [1] * n
+    for p in range(1, k + 1):
+        if k - p + p * k >= n:
+            return [1] * (k - p) + [2] * (n - k + p)
+    return [3] * n
+
+
 def hints_input(lines, links, pad_x, pad_y):
-    """Lay the pane text out where it sits in the tab, with links as OSC 8."""
+    """Lay the pane text out where it sits in the tab, with links as OSC 8.
+
+    The kitten draws a label over the first cells of its match, so each link
+    starts with as many spaces as its label is long.
+    """
     by_row = {}
-    for row, start, end, url in links:
-        by_row.setdefault(row, []).append((start, end, url))
+    # The kitten numbers matches from the bottom right.
+    order = sorted(links, key=lambda link: link[:2], reverse=True)
+    for (row, start, end, url), size in zip(order, label_lengths(len(order))):
+        by_row.setdefault(row, []).append((start, end, url, ' ' * size))
     out = []
     for row, line in enumerate(lines):
         # Insert from the end so earlier indices stay valid.
-        for start, end, url in sorted(by_row.get(row, []), reverse=True):
-            line = f'{line[:start]}\x1b]8;;{url}\x1b\\{line[start:end]}\x1b]8;;\x1b\\{line[end:]}'
+        for start, end, url, pad in sorted(by_row.get(row, []), reverse=True):
+            line = (f'{line[:start]}\x1b]8;;{url}\x1b\\{pad}{line[start:end]}'
+                    f'\x1b]8;;\x1b\\{line[end:]}')
         out.append(' ' * pad_x + line)
     return '\n' * pad_y + '\n'.join(out)
 
@@ -171,7 +194,7 @@ def pick(text):
     try:
         with open(os.path.join(d, 'input'), 'w') as f:
             f.write(text)
-        open_overlay(LINK_HINTS_DIR=d)
+        open_overlay(LINK_HINTS_DIR=d, LINK_HINTS_ALPHABET=ALPHABET)
         result = os.path.join(d, 'result')
         deadline = time.monotonic() + PICK_TIMEOUT
         while not os.path.exists(result):

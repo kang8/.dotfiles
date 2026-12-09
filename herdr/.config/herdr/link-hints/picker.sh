@@ -14,15 +14,14 @@ fi
 d=$LINK_HINTS_DIR
 # The kitten prints its JSON result on stdout and draws on the tty.
 # link_hints.py waits for `result`, so it appears only once the kitten exits.
-# Home row first, then the top and bottom rows; numbering starts at the
-# bottom, so the newest link gets f.
+# link_hints.py sets the alphabet and pads each link for its label length.
 #
 # The kitten draws the rest of the screen at full strength and strips any
 # SGR from its input, so the links carry their own background instead. "auto"
 # text color falls back to bright-gray outside kitty, which is lighter than
 # the surrounding text on a light theme.
 kitten hints --type hyperlink \
-  --alphabet fjdkslaghrueiwovmcn --hints-offset 0 --prefix-free \
+  --alphabet "$LINK_HINTS_ALPHABET" --hints-offset 0 --prefix-free \
   --hints-foreground-color '#ffffff' --hints-background-color '#d20f39' \
   --hints-text-color '#1e1e2e' --hints-text-background-color '#f9e2af' \
   <"$d/input" >"$d/out"
