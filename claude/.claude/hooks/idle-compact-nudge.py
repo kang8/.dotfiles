@@ -57,6 +57,10 @@ def last_usage(path):
 def main():
     try:
         data = json.load(sys.stdin)
+        # Any later submit makes a saved blocked prompt stale.
+        pending = os.path.expanduser(f"~/.cache/claude-continue/{data.get('session_id', 'x')}.txt")
+        if os.path.exists(pending):
+            os.remove(pending)
         prompt = (data.get("prompt") or "").strip()
         if prompt.startswith("/"):
             return
@@ -88,9 +92,14 @@ def main():
         pass
     with open(marker, "w") as f:
         f.write(repr(ts))
+    # herdr's continue-session.sh (cmd+shift+i) drafts this prompt into a new pane.
+    os.makedirs(os.path.dirname(pending), exist_ok=True)
+    with open(pending, "w") as f:
+        f.write(data.get("prompt") or "")
     print(json.dumps({
         "decision": "block",
-        "reason": msg + " 建议先 /compact（或 handoff 开新会话）；不想压缩就直接重发这条消息。",
+        "reason": msg + " 按 cmd+shift+i 在新 pane 里续接（自动填好“读一下本会话 + 这条消息”）；"
+        "或先 /compact；不想压缩就直接重发这条消息。",
     }, ensure_ascii=False))
 
 

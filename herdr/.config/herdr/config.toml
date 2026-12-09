@@ -49,6 +49,13 @@ type = "shell"
 command = '$HOME/.config/herdr/send-text.sh "\033[107;11u"'
 description = "send Claude Code status in nvim"
 
+# After idle-compact-nudge.py blocks a prompt: open a new Claude pane that reads this session
+[[keys.command]]
+key = "cmd+shift+i"
+type = "shell"
+command = "$HOME/.config/herdr/continue-session.sh"
+description = "continue this Claude session in a new pane"
+
 [[keys.command]]
 key = "cmd+shift+r"
 type = "shell"
