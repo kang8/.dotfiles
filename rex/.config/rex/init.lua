@@ -26,12 +26,15 @@ rex.bind("cmd+7", "client.tab.goto", { index = 7 })
 rex.bind("cmd+8", "client.tab.goto", { index = 8 })
 rex.bind("cmd+9", "client.tab.goto", { index = 9 })
 rex.bind("ctrl+q>p", "client.tab.previous")
-rex.bind("shift+cmd+h", "session.previous")
+rex.bind("shift+cmd+h", "client.tab.previous")
 rex.bind("ctrl+q>n", "client.tab.next")
-rex.bind("shift+cmd+l", "session.next")
-rex.bind("shift+cmd+k", "client.tab.previous")
-rex.bind("shift+cmd+j", "client.tab.next")
+rex.bind("shift+cmd+l", "client.tab.next")
+-- Same keys as herdr: h/l switch tabs, j/k switch sessions (herdr workspaces)
+rex.bind("shift+cmd+k", "session.previous")
+rex.bind("shift+cmd+j", "session.next")
 rex.bind("ctrl+q>c", "client.tab.new")
+rex.bind("shift+cmd+[BracketLeft]", "client.tab.previous")
+rex.bind("shift+cmd+[BracketRight]", "client.tab.next")
 rex.bind("ctrl+q>g", "session.switch")
 rex.bind("shift+cmd+u", "pane.view_activity")
 
@@ -42,10 +45,31 @@ rex.bind("cmd+w", "pane.send_key", { key = "cmd+w" })
 rex.bind("ctrl+cmd+1", "client.tab.goto", { index = 1 })
 rex.bind("ctrl+cmd+2", "client.tab.goto", { index = 2 })
 rex.bind("ctrl+cmd+3", "client.tab.goto", { index = 3 })
-rex.bind("alt+h", "pane.focus", { direction = "left" })
-rex.bind("alt+j", "pane.focus", { direction = "down" })
-rex.bind("alt+k", "pane.focus", { direction = "up" })
-rex.bind("alt+l", "pane.focus", { direction = "right" })
+-- Herdr navigate.sh: nvim gets the key for smart-splits, which calls `rex focus` at its edge.
+for key, direction in pairs({ h = "left", j = "down", k = "up", l = "right" }) do
+  rex.bind("alt+" .. key, function(ctx)
+    local proc = ctx.block_id and rex.block.call("com.superlogical.terminal", "process", { block_id = ctx.block_id })
+    if proc and proc.foreground and proc.foreground.argv0:match("n?vim$") then
+      rex.block.call("com.superlogical.terminal", "input", { block_id = ctx.block_id, parts = { { key = "alt+" .. key } } })
+    else
+      rex.session.focus_direction{ session_id = ctx.session_id, direction = direction }
+    end
+    return true
+  end)
+end
+
+-- kitty send_text: sequences zsh and nvim bind, which Rex would otherwise encode as legacy keys.
+local terminal_flavor = "com.superlogical.terminal"
+local function send_text(data)
+  return function(ctx)
+    if not ctx.block_id then return end
+    rex.block.call(terminal_flavor, "write", { block_id = ctx.block_id, data = data })
+    return true
+  end
+end
+rex.bind("ctrl+shift+f", send_text("\27[102;6u")) -- fzf_rg in zsh
+rex.bind("ctrl+shift+m", send_text("\27[109;6u")) -- fzf_man in zsh
+rex.bind("cmd+alt+k", send_text("\27[107;11u")) -- send Claude Code status in nvim
 
 -- Herdr quote-selection.sh: quote the clipboard into the focused Claude Code draft.
 -- Typed LF inserts a newline in Claude Code but runs the line in a shell, so other panes are skipped.
