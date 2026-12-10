@@ -29,6 +29,7 @@ previous_workspace = "cmd+shift+k"
 next_workspace = "cmd+shift+j"
 new_tab = ["prefix+c", "cmd+t"]
 goto = ["prefix+g", "cmd+shift+u"]
+toggle_sidebar = ["prefix+b", "cmd+\\"]
 
 # Sequences that kitty.conf sends with send_text
 [[keys.command]]
