@@ -92,7 +92,7 @@ def main():
         pass
     with open(marker, "w") as f:
         f.write(repr(ts))
-    # herdr's continue-session.sh (cmd+shift+i) drafts this prompt into a new pane.
+    # continue-session.sh (cmd+shift+i in herdr and Rex) drafts this prompt into a new pane.
     os.makedirs(os.path.dirname(pending), exist_ok=True)
     with open(pending, "w") as f:
         f.write(data.get("prompt") or "")

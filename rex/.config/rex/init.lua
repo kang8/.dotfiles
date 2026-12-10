@@ -66,6 +66,21 @@ rex.action{
 }
 rex.bind("shift+cmd+r", "quote_selection")
 
+-- Herdr continue-session.sh: after idle-compact-nudge.py blocks a prompt, continue this Claude session in a new pane.
+local continue_script = os.getenv("HOME") .. "/.config/rex/continue-session.sh"
+rex.action{
+  name = "continue_session",
+  title = "Continue This Claude Session in a New Pane",
+  run = function(ctx)
+    if not ctx.block_id then return end
+    local r = rex.exec({ "/bin/sh", continue_script, ctx.block_id }, { timeout = 30 })
+    if not (r and r.ok) then
+      rex.log("error", "continue_session: " .. tostring(r and r.stderr))
+    end
+  end,
+}
+rex.bind("shift+cmd+i", "continue_session")
+
 -- kitty/herdr ctrl+shift+e: hint the links of the focused pane in a layer laid over it.
 local link_script = os.getenv("HOME") .. "/.config/rex/link-hints.py"
 local function find_rect(node, block_id)
