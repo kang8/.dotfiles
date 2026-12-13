@@ -29,9 +29,9 @@ inherit = "core"
 
 [tui]
 terminal_title = [
-    "activity",
-    "project-name",
-    "five-hour-limit",
+  "activity",
+  "project-name",
+  "five-hour-limit",
 ]
 
 [features]

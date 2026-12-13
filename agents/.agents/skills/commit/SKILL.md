@@ -18,7 +18,7 @@ This run was invoked with the argument between the markers below. Nothing
 between them means it was empty.
 
 <argument>
-$ARGUMENTS
+  $ARGUMENTS
 </argument>
 
 Route on it before running anything:

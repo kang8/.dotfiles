@@ -98,13 +98,13 @@ Add a visual only when it replaces a paragraph: the smallest view that makes the
 point (pseudocode, call tree, file tree, a `diff` sketch). The `show-me` skill
 has more forms if none of these fits.
 
-`gitlab.rightcapital.io` (self-hosted) renders neither `` ```mermaid `` nor a
+`gitlab.rightcapital.io` (self-hosted) renders neither ` ```mermaid ` nor a
 standalone HTML artifact; mermaid prints as raw source. Use plain text instead:
 
-- a `` ```text `` block with `█` bars for a funnel or any single-metric
+- a ` ```text ` block with `█` bars for a funnel or any single-metric
   breakdown; scale the bars to a fixed width (24 chars = 100%) so the shrink is
   visible, and put the survivor count on the last row
-- a `` ```diff `` block for the before/after of a composed string or config
+- a ` ```diff ` block for the before/after of a composed string or config
   shape
 - a table when two dimensions are **orthogonal** — a 2×2 grid shows that the
   levers multiply, where a 4-row list reads as four competing alternatives

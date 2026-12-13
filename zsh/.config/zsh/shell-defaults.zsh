@@ -312,5 +312,4 @@ alias tff='terraform fmt'
 alias tfp='terraform plan'
 
 alias k='kubectl'
-alias dc='deno compile'
 alias py='python3'
