@@ -1,5 +1,5 @@
 # Get editor completions based on the config schema
-"$schema" = 'https://starship.rs/config-schema.json'
+"$schema" = "https://starship.rs/config-schema.json"
 
 add_newline = false
 # Right prompt (`git_master_status` + time) is rendered asynchronously in zsh
@@ -7,8 +7,8 @@ add_newline = false
 
 [character]
 success_symbol = '\$'
-error_symbol = '✗'
-vimcmd_symbol = 'V'
+error_symbol = "✗"
+vimcmd_symbol = "V"
 
 [[battery.display]]
 threshold = 20
@@ -18,37 +18,37 @@ truncate_to_repo = false
 fish_style_pwd_dir_length = 1
 
 [git_branch]
-symbol = ''
-truncation_symbol = ''
+symbol = ""
+truncation_symbol = ""
 
 [git_status]
-format = '([$all_status$ahead_behind]($style))'
+format = "([$all_status$ahead_behind]($style))"
 conflicted = "~${count} "
 ahead = "⇡${count} "
-behind = '⇣${count} '
-diverged = '⇡${ahead_count}⇣${behind_count} '
-untracked = '[?${count}](white) '
+behind = "⇣${count} "
+diverged = "⇡${ahead_count}⇣${behind_count} "
+untracked = "[?${count}](white) "
 stashed = "[*${count}](bright-black) "
 modified = "!${count} "
 staged = "[+${count}](green) "
-renamed = '»${count} '
-deleted = '[-${count}](red) '
-style = 'yellow'
+renamed = "»${count} "
+deleted = "[-${count}](red) "
+style = "yellow"
 
 [python]
 format = '[${symbol}${pyenv_prefix}(${version} )(\($virtualenv\) )]($style)'
 
 [nodejs]
-format = '[$symbol($version )]($style)'
+format = "[$symbol($version )]($style)"
 symbol = " "
 
 [kubernetes]
 disabled = false
 format = '[$symbol$context( \($namespace\))]($style) '
-symbol = '☸ '
-style = 'cyan bold'
-detect_files = ['Chart.yaml', 'skaffold.yaml', 'kustomization.yaml', 'Tiltfile', 'devspace.yaml']
-detect_folders = ['k8s', 'kubernetes', 'helm', 'kustomize', 'manifests']
+symbol = "☸ "
+style = "cyan bold"
+detect_files = ["Chart.yaml", "skaffold.yaml", "kustomization.yaml", "Tiltfile", "devspace.yaml"]
+detect_folders = ["k8s", "kubernetes", "helm", "kustomize", "manifests"]
 
 ############
 # Disabled #

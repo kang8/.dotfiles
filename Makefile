@@ -33,4 +33,4 @@ format:
 		else \
 			mv claude/.claude/settings.json.tmp claude/.claude/settings.json; \
 		fi
-	deno fmt
+	dprint fmt
