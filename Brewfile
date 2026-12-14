@@ -98,6 +98,7 @@ brew "nss"
 brew "onefetch"
 brew "openjdk"
 brew "openssh"
+brew "osv-scanner"
 brew "oven-sh/bun/bun", trusted: true
 brew "pandoc"
 brew "php"
