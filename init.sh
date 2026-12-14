@@ -4,10 +4,11 @@ set -Eeuo pipefail
 # setup
 mkdir -p ~/.config/lazygit || true
 mkdir -p ~/.local/bin || true
-# Ensure ~/.codex exists so `stow codex` folds into it (links individual files)
-# instead of turning the whole dir into a symlink and polluting the repo with
-# codex runtime data (sqlite, sessions, logs).
+# Ensure ~/.codex and ~/.pi/agent/extensions exist so stow folds into them
+# (links individual files) instead of turning the whole dir into a symlink and
+# polluting the repo with runtime data (sqlite, sessions, auth, logs).
 mkdir -p ~/.codex || true
+mkdir -p ~/.pi/agent/extensions || true
 # Same folding trick for ~/.agents/skills: third-party skills live here as real
 # directories (restored from the Skillfile), ours arrive as stow symlinks.
 mkdir -p ~/.agents/skills || true
