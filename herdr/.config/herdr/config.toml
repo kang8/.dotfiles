@@ -39,12 +39,6 @@ command = '$HOME/.config/herdr/send-text.sh "\033[102;6u"'
 description = "fzf_rg in zsh"
 
 [[keys.command]]
-key = "ctrl+shift+m"
-type = "shell"
-command = '$HOME/.config/herdr/send-text.sh "\033[109;6u"'
-description = "fzf_man in zsh"
-
-[[keys.command]]
 key = "cmd+alt+k"
 type = "shell"
 command = '$HOME/.config/herdr/send-text.sh "\033[107;11u"'

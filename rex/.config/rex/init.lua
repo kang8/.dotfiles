@@ -68,7 +68,6 @@ local function send_text(data)
   end
 end
 rex.bind("ctrl+shift+f", send_text("\27[102;6u")) -- fzf_rg in zsh
-rex.bind("ctrl+shift+m", send_text("\27[109;6u")) -- fzf_man in zsh
 rex.bind("cmd+alt+k", send_text("\27[107;11u")) -- send Claude Code status in nvim
 
 -- Herdr quote-selection.sh: quote the clipboard into the focused Claude Code draft.

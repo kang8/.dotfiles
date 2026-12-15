@@ -11,7 +11,6 @@ bindkey '^r' _atuin_search_widget
 bindkey -s '^o' 'yazi^M'
 bindkey -s '^k' 'fork^M'
 bindkey -s '^[[102;6u' 'fzf_rg^M' # <C-S-f>
-bindkey -s '^[[109;6u' 'fzf_man^M'  # <C-S-m>
 bindkey '^s' _navi_widget
 bindkey -s '^[[98;9u' '$(git branch --show-current)^I' # <cmd-b>
 bindkey "^[[105;6u" zce # <C-S-i>
