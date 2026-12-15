@@ -10,8 +10,8 @@ export ZSH_PLUGINS_DIR=$HOME/.local/share/zsh/plugins
 # Stable zcompdump path independent of Bonjour hostname renames
 export ZSH_COMPDUMP="$ZDOTDIR/.zcompdump-$ZSH_VERSION"
 
-# fzf -- mirrored in kitty.conf for the overlays kitty launches itself
-export FZF_DEFAULT_OPTS='--color "light" --style minimal'
+# fzf -- kitty.conf points its overlays at the same file
+export FZF_DEFAULT_OPTS_FILE=$HOME/.config/fzf/fzfrc
 
 # fzf-tab
 zstyle ':fzf-tab:*' fzf-flags  --height=60%

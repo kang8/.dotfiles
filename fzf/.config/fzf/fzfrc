@@ -1,0 +1,3 @@
+# FZF_DEFAULT_OPTS_FILE for zsh (env.zsh) and kitty overlays (kitty.conf)
+--color=light
+--style=minimal
