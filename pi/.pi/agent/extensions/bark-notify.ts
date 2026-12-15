@@ -2,12 +2,12 @@
 // Sends a normal chime when a run settles, and a critical alert when Pi blocks
 // on a user-facing UI prompt (confirm/select/input/editor/custom).
 
-import { execFileSync } from 'node:child_process';
-import path from 'node:path';
 import type {
   ExtensionAPI,
   ExtensionContext,
 } from '@earendil-works/pi-coding-agent';
+import { execFileSync } from 'node:child_process';
+import path from 'node:path';
 
 const BARK_ENDPOINT = 'https://api.day.app/push';
 const BARK_ICON =
@@ -56,7 +56,7 @@ function lastAssistantText(ctx: ExtensionContext): string {
     for (let i = branch.length - 1; i >= 0; i--) {
       const entry = branch[i];
       if (entry.type !== 'message') continue;
-      const msg = entry.message as { role?: string; content?: unknown };
+      const msg = entry.message as { role?: string; content?: unknown; };
       if (msg?.role !== 'assistant') continue;
       const { content } = msg;
       if (typeof content === 'string') {
@@ -65,7 +65,7 @@ function lastAssistantText(ctx: ExtensionContext): string {
       }
       if (Array.isArray(content)) {
         const text = content
-          .filter((b): b is { type: string; text: string } =>
+          .filter((b): b is { type: string; text: string; } =>
             b?.type === 'text' && typeof b?.text === 'string'
           )
           .map((b) => b.text)
