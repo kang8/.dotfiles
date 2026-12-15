@@ -1,56 +1,59 @@
 #!/usr/bin/env bash
 
-# Switch between Ripgrep launcher mode and fzf filtering mode (CTRL-T)
-# Switch between smart-case and ignore-case (CTRL-I)
-# Switch between fixed-strings and regex (CTRL-R)
-rm -f /tmp/rg-fzf-{r,f,case,regex}
-echo "smart" > /tmp/rg-fzf-case
-echo "fixed" > /tmp/rg-fzf-regex
+# CTRL-T: Ripgrep launcher mode / fzf filtering mode
+# CTRL-I: smart-case / ignore-case; CTRL-R: fixed strings / regex
+# The prompt holds the case and regex state, e.g. "Ripgrep [i] [r]> ".
+# Each mode's query is stashed in a per-run directory so concurrent runs do not collide.
 
-RG_BASE="rg --column --line-number --no-heading --color=always --hidden"
-RG_PREFIX="$RG_BASE --smart-case --fixed-strings"
-INITIAL_QUERY="${*:-}"
+FZF_RG_STASH=$(mktemp -d "${TMPDIR:-/tmp}/fzf_rg.XXXXXX") || exit 1
+trap 'rm -rf "$FZF_RG_STASH"' EXIT
+: > "$FZF_RG_STASH/fzf-query"
+export FZF_RG_STASH
 
-# Helper: build prompt - usage: P=$(. /tmp/rg-fzf-prompt)
-cat > /tmp/rg-fzf-prompt << 'SCRIPT'
-p="Ripgrep"
-[ "$(cat /tmp/rg-fzf-case)" = "ignore" ] && p="$p [i]"
-[ "$(cat /tmp/rg-fzf-regex)" = "regex" ] && p="$p [r]"
-echo "$p> "
-SCRIPT
+# Prints the rg command for the state in prompt $1
+rg_cmd() {
+  local c="rg --column --line-number --no-heading --color=always --hidden"
+  [[ $1 == *'[i]'* ]] && c+=" --ignore-case" || c+=" --smart-case"
+  [[ $1 == *'[r]'* ]] || c+=" --fixed-strings"
+  echo "$c"
+}
 
-# Helper: build rg cmd - usage: CMD=$(. /tmp/rg-fzf-cmd)
-cat > /tmp/rg-fzf-cmd << 'SCRIPT'
-c="rg --column --line-number --no-heading --color=always --hidden"
-[ "$(cat /tmp/rg-fzf-case)" = "smart" ] && c="$c --smart-case" || c="$c --ignore-case"
-[ "$(cat /tmp/rg-fzf-regex)" = "fixed" ] && c="$c --fixed-strings"
-echo "$c"
-SCRIPT
+# Prints the actions that flip flag $1 (i or r) in Ripgrep mode
+rg_toggle() {
+  [[ $FZF_PROMPT == Ripgrep* ]] || return 0
+  local i=0 r=0 p="Ripgrep"
+  [[ $FZF_PROMPT == *'[i]'* ]] && i=1
+  [[ $FZF_PROMPT == *'[r]'* ]] && r=1
+  if [[ $1 == i ]]; then i=$((1 - i)); else r=$((1 - r)); fi
+  ((i)) && p+=" [i]"
+  ((r)) && p+=" [r]"
+  p+="> "
+  echo "change-prompt($p)+reload:$(rg_cmd "$p") {q} || true"
+}
+
+# Prints the actions that switch modes, stashing the current mode's query
+rg_switch() {
+  if [[ $FZF_PROMPT == Ripgrep* ]]; then
+    printf '%s' "$FZF_QUERY" > "$FZF_RG_STASH/rg-query"
+    printf '%s' "$FZF_PROMPT" > "$FZF_RG_STASH/rg-prompt"
+    echo "unbind(change)+change-prompt(Fzf> )+enable-search+transform-query:cat \"\$FZF_RG_STASH/fzf-query\""
+  else
+    printf '%s' "$FZF_QUERY" > "$FZF_RG_STASH/fzf-query"
+    echo "rebind(change)+change-prompt($(cat "$FZF_RG_STASH/rg-prompt"))+disable-search+transform-query:cat \"\$FZF_RG_STASH/rg-query\""
+  fi
+}
+
+export -f rg_cmd rg_toggle rg_switch
 
 fzf --ansi \
+    --with-shell 'bash -c' \
     --cycle \
-    --disabled --query "$INITIAL_QUERY" \
-    --bind "start:reload:$RG_PREFIX {q}" \
-    --bind 'change:reload:sleep 0.1; $(. /tmp/rg-fzf-cmd) {q} || true' \
-    --bind 'ctrl-t:transform:
-      case "$FZF_PROMPT" in
-        *Ripgrep*) echo "unbind(change)+change-prompt(Fzf> )+enable-search+transform-query:echo \{q} > /tmp/rg-fzf-r; cat /tmp/rg-fzf-f" ;;
-        *) echo "rebind(change)+change-prompt($(. /tmp/rg-fzf-prompt))+disable-search+transform-query:echo \{q} > /tmp/rg-fzf-f; cat /tmp/rg-fzf-r" ;;
-      esac' \
-    --bind 'ctrl-i:transform:
-      if [ "$(cat /tmp/rg-fzf-case)" = "smart" ]; then
-        echo "ignore" > /tmp/rg-fzf-case;
-      else
-        echo "smart" > /tmp/rg-fzf-case;
-      fi;
-      echo "change-prompt($(. /tmp/rg-fzf-prompt))+reload:$(. /tmp/rg-fzf-cmd) {q}"' \
-    --bind 'ctrl-r:transform:
-      if [ "$(cat /tmp/rg-fzf-regex)" = "fixed" ]; then
-        echo "regex" > /tmp/rg-fzf-regex;
-      else
-        echo "fixed" > /tmp/rg-fzf-regex;
-      fi;
-      echo "change-prompt($(. /tmp/rg-fzf-prompt))+reload:$(. /tmp/rg-fzf-cmd) {q}"' \
+    --disabled --query "${*:-}" \
+    --bind 'start:reload:$(rg_cmd "$FZF_PROMPT") {q} || true' \
+    --bind 'change:reload:sleep 0.1; $(rg_cmd "$FZF_PROMPT") {q} || true' \
+    --bind 'ctrl-t:transform:rg_switch' \
+    --bind 'ctrl-i:transform:rg_toggle i' \
+    --bind 'ctrl-r:transform:rg_toggle r' \
     --bind "alt-k:preview-up,alt-p:preview-up" \
     --bind "alt-j:preview-down,alt-n:preview-down" \
     --bind "alt-u:preview-half-page-up" \
