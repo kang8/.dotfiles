@@ -21,7 +21,7 @@ from pathlib import Path
 
 STATE_DIR = Path(os.environ.get("TMPDIR", "/tmp")) / "mr-watch"
 BOT = re.compile(r"bot|renovate", re.I)
-# 270 s keeps the first wait inside the 5-minute prompt cache
+# 270 s answers a change within 5 minutes and stays inside even a 5-minute prompt cache
 BASE_DELAY_S, GIVE_UP_S = 270, 3600
 
 

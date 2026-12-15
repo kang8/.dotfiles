@@ -1,8 +1,9 @@
 #!/usr/bin/env python3
 """UserPromptSubmit hook: nudge /compact when a large context sits idle past the cache TTL.
 
-The prompt cache lasts 5 minutes. After a longer idle gap the next turn rewrites
-the whole context into the cache, so a 300k-token session pays for 300k tokens
+The main conversation's prompt cache lasts CLAUDE_CODE_PROMPT_CACHE_TTL (5m or 1h,
+default 5m). After a longer idle gap the next turn rewrites the whole context into
+the cache, so a 300k-token session pays for 300k tokens
 of cache writes. Compacting first makes that rewrite much smaller.
 
 - Prompts typed by the user: block once per idle gap with a hint; resending the
@@ -17,7 +18,7 @@ import time
 from datetime import datetime
 
 CTX_LIMIT = 150_000  # tokens
-IDLE_SECONDS = 5 * 60
+IDLE_SECONDS = 60 * 60 if os.environ.get("CLAUDE_CODE_PROMPT_CACHE_TTL") == "1h" else 5 * 60
 TAIL_BYTES = 2_000_000
 AUTOMATED_PREFIXES = (
     "Another Claude session",
