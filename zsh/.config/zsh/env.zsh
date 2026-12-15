@@ -23,7 +23,7 @@ _fzf_fd='fd --type f --hidden --follow --exclude .git'
 export FZF_CTRL_T_COMMAND=$_fzf_fd
 # ctrl-t inside the picker toggles whether .gitignore'd files are listed
 export FZF_CTRL_T_OPTS="
-  --preview 'bat -n --color=always {}'
+  --preview '~/.config/zsh/.fzf-tab-preview {}'
   --bind 'ctrl-/:change-preview-window(hidden|)'
   --bind 'ctrl-t:transform:[[ \$FZF_PROMPT == \"all> \" ]] &&
     echo \"change-prompt(> )+reload($_fzf_fd)\" ||
@@ -31,7 +31,7 @@ export FZF_CTRL_T_OPTS="
 unset _fzf_fd
 
 export FZF_ALT_C_OPTS="
-    --preview 'tree -C {}'
+    --preview '~/.config/zsh/.fzf-tab-preview {}'
     --bind 'ctrl-/:change-preview-window(hidden|)'"
 
 # bat

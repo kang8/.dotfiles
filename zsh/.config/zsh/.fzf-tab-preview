@@ -1,14 +1,16 @@
 #! /usr/bin/env sh
+# Preview for fzf-tab (through LESSOPEN), CTRL-T and ALT-C
 mime=$(file -bL --mime-type "$1")
 category=${mime%%/*}
-kind=${mime##*/}
+# Line numbers only inside fzf previews; plain `less` stays unnumbered
+numbers=${FZF_PREVIEW_COLUMNS:+-n}
 if [ -d "$1" ]; then
-    tree -a -C "$1"
-elif [ "$category" = image ]; then
+    tree -a -C -L 2 "$1"
+elif [ "$category" = image ] && command -v chafa >/dev/null; then
     chafa "$1"
-    exiftool "$1"
+    command -v exiftool >/dev/null && exiftool "$1"
 elif [ "$category" = text ]; then
-    bat --color=always "$1"
+    bat --color=always $numbers "$1"
 else
     lesspipe.sh "$1" | bat --color=always
 fi
