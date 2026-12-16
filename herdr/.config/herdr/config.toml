@@ -18,7 +18,7 @@ delivery = "terminal"
 # ctrl+b is backward-char in zsh and Claude Code
 prefix = "ctrl+q"
 # kitty.conf passes the cmd keys through while IS_HERDR is set
-split_vertical = ["prefix+v", "cmd+n"]
+split_vertical = "prefix+v"
 zoom = ["prefix+z", "cmd+a"]
 switch_tab = ["prefix+1..9", "cmd+1..9"]
 # The terminal may report cmd+shift+[ as cmd+{; bind both
@@ -30,6 +30,12 @@ next_workspace = "cmd+shift+j"
 new_tab = ["prefix+c", "cmd+t"]
 goto = ["prefix+g", "cmd+shift+u"]
 toggle_sidebar = ["prefix+b", "cmd+\\"]
+
+[[keys.command]]
+key = "cmd+n"
+type = "shell"
+command = "$HOME/.config/herdr/smart-split.sh"
+description = "split pane along the longer visual axis"
 
 # Sequences that kitty.conf sends with send_text
 [[keys.command]]
