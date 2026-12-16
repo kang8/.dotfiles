@@ -26,6 +26,16 @@ if [ -n "$session_id" ]; then
   msg_name=$(jq -r --arg id "$session_id" 'select(.sessionId == $id) | .name // empty' "$HOME"/.claude/sessions/*.json 2>/dev/null | head -1)
 fi
 
+# /rename fires no hook; name the herdr tab once per pane and user-set name (auto titles also fill session_name)
+if [ "$HERDR_ENV" = 1 ] && [ -n "$HERDR_PANE_ID" ] && [ -n "$session_name" ] &&
+  jq -e --arg id "$session_id" --arg n "$session_name" 'select(.sessionId == $id and .nameSource == "user" and .name == $n)' "$HOME"/.claude/sessions/*.json >/dev/null 2>&1; then
+  tab_name_mark="$HOME/.cache/herdr-tab-namer/session-name-${HERDR_PANE_ID//[^A-Za-z0-9]/_}"
+  if [ "$(cat "$tab_name_mark" 2>/dev/null)" != "$session_name" ]; then
+    mkdir -p "${tab_name_mark%/*}" && printf '%s' "$session_name" >"$tab_name_mark"
+    (python3 -I "$HOME/.claude/hooks/herdr-tab-namer.py" --session-name "$session_name" </dev/null >/dev/null 2>&1 &)
+  fi
+fi
+
 # Empty outside a git repo; detached HEAD falls back to the short hash
 git_branch=$(git -C "$cwd" symbolic-ref --short HEAD 2>/dev/null || git -C "$cwd" rev-parse --short HEAD 2>/dev/null)
 

@@ -2,6 +2,7 @@
 """Stop hook: rename a default-numbered herdr tab ("3", "✓ 8") after its Claude panes' titles.
 
 The hook itself only checks the tab label (two herdr calls); a detached worker does the rename.
+`--session-name NAME` (run by statusline-command.sh after /rename) replaces any label.
 Every error exits 0 so Claude Code never notices the hook.
 """
 import fcntl
@@ -16,6 +17,7 @@ from pathlib import Path
 MAX_LEN = 24
 # Status glyphs (tab-status.py ◐ × ✓, later ⏳ 🔥 👀) followed by the tab number
 DEFAULT_RE = re.compile(r"^((?:[^\w\s]{1,3}\s+)*)\d+$")
+STATUS_PREFIX_RE = re.compile(r"^(?:[^\w\s]{1,3}\s+)*")
 ID_RE = re.compile(r"[A-Z][A-Z0-9]+-\d+|!\d+")
 PATH_TOKEN_RE = re.compile(r"^[\w.~-]+(?:/[\w.-]+)+$")
 GENERIC_TITLE_RE = re.compile(
@@ -115,8 +117,30 @@ def worker():
             time.sleep(RECHECK_SECONDS)
 
 
+def apply_session_name(name):
+    """Name this pane's tab after its /rename session name, replacing any label but the status glyphs."""
+    name = shorten(" ".join(name.split()))
+    if not name:
+        return
+    for attempt in range(2):
+        tab = current_tab()
+        label = tab.get("label") or ""
+        prefix = STATUS_PREFIX_RE.match(label).group(0)
+        if label[len(prefix):] == name:
+            return
+        herdr("tab", "rename", tab["tab_id"], prefix + name)
+        with open(STATE_DIR / "renames.log", "a", encoding="utf-8") as log:
+            log.write(f"{time.strftime('%F %T')} {tab['tab_id']} {label!r} -> {prefix + name!r} (/rename)\n")
+        if attempt == 0:
+            time.sleep(RECHECK_SECONDS)
+
+
 def main():
     if os.environ.get("HERDR_ENV") != "1" or not os.environ.get("HERDR_TAB_ID"):
+        return
+    if sys.argv[1:2] == ["--session-name"]:
+        STATE_DIR.mkdir(parents=True, exist_ok=True)
+        apply_session_name(sys.argv[2])
         return
     try:
         sys.stdin.read()
