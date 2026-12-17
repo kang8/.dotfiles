@@ -10,4 +10,6 @@ elif [[ -x /usr/local/bin/brew ]]; then
 fi
 
 . $ZDOTDIR/.zshrc
+# Claude Code runs bash-style loops; split unquoted $vars like bash.
+[[ -n $CLAUDECODE ]] && setopt shwordsplit
 # zprof
