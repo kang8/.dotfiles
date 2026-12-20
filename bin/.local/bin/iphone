@@ -1,0 +1,138 @@
+#!/usr/bin/env python3
+"""Control one USB-connected iPhone via WebDriverAgent."""
+import argparse
+import base64
+import http.client
+import json
+import os
+import plistlib
+import socket
+import struct
+import subprocess
+import sys
+import tempfile
+from pathlib import Path
+
+PROJECT = Path.home() / ".local/share/iphone-wda/node_modules/appium-webdriveragent/WebDriverAgent.xcodeproj"
+
+
+def read_exact(sock, n):
+    data = bytearray()
+    while len(data) < n:
+        chunk = sock.recv(n - len(data))
+        if not chunk:
+            raise EOFError("USB connection closed")
+        data.extend(chunk)
+    return bytes(data)
+
+
+def mux(sock, message, **fields):
+    sock.settimeout(20)
+    sock.connect("/var/run/usbmuxd")
+    body = plistlib.dumps(dict(MessageType=message, ProgName="iphone", **fields))
+    sock.sendall(struct.pack("<4I", len(body) + 16, 1, 8, 1) + body)
+    size, _, _, _ = struct.unpack("<4I", read_exact(sock, 16))
+    return plistlib.loads(read_exact(sock, size - 16))
+
+
+def device():
+    with socket.socket(socket.AF_UNIX) as sock:
+        devices = mux(sock, "ListDevices")["DeviceList"]
+    phones = [d["Properties"] for d in devices if d["Properties"]["ConnectionType"] == "USB"]
+    if len(phones) != 1:
+        sys.exit(f"Connect exactly one Apple device via USB (found {len(phones)})")
+    return phones[0]
+
+
+def connect(phone, port):
+    sock = socket.socket(socket.AF_UNIX)
+    result = mux(sock, "Connect", DeviceID=phone["DeviceID"], PortNumber=socket.htons(port))
+    if result["Number"]:
+        sock.close()
+        sys.exit(f"USB port {port} unavailable (usbmuxd {result['Number']}). Check WebDriverAgentRunner.")
+    return sock
+
+
+def info(phone, key):
+    with connect(phone, 62078) as sock:
+        data = plistlib.dumps(dict(Label="iphone", Request="GetValue", Key=key))
+        sock.sendall(struct.pack(">I", len(data)) + data)
+        size, = struct.unpack(">I", read_exact(sock, 4))
+        return plistlib.loads(read_exact(sock, size)).get("Value", "unknown")
+
+
+def request(phone, path, body=None):
+    try:
+        return request_once(phone, path, body)
+    except (ConnectionError, http.client.IncompleteRead):
+        # A disconnected POST may have already changed the screen.
+        if body is not None:
+            raise
+        return request_once(phone, path, body)
+
+
+def request_once(phone, path, body):
+    conn = http.client.HTTPConnection("localhost", 8100)
+    conn.sock = connect(phone, 8100)
+    try:
+        data = None if body is None else json.dumps(body)
+        conn.request("GET" if body is None else "POST", path, data, {"Content-Type": "application/json"})
+        response = conn.getresponse()
+        result = json.load(response)
+        if response.status >= 400:
+            sys.exit(result["value"])
+        return result
+    finally:
+        conn.close()
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    commands = parser.add_subparsers(dest="cmd", required=True)
+    for name in ("info", "run", "status", "tree", "home", "screenshot", "size"):
+        commands.add_parser(name)
+    tap = commands.add_parser("tap", help="Tap in logical screen points")
+    for axis in ("x", "y"):
+        tap.add_argument(axis, type=int)
+    commands.add_parser("swipe").add_argument("direction", choices=["up", "down", "left", "right"])
+    commands.add_parser("launch").add_argument("bundle")
+    args = parser.parse_args()
+    phone = device()
+    if args.cmd == "info":
+        print(info(phone, "ProductType"), "iOS", info(phone, "ProductVersion"), "USB")
+    elif args.cmd == "run":
+        if not PROJECT.exists():
+            sys.exit("Missing WebDriverAgent project")
+        if not os.getenv("DEVELOPER_DIR") and Path("/Applications/Xcode.app").exists():
+            os.environ["DEVELOPER_DIR"] = "/Applications/Xcode.app/Contents/Developer"
+        subprocess.run(["xcodebuild", "-project", str(PROJECT), "-scheme", "WebDriverAgentRunner",
+                        "-destination", "id=" + phone["SerialNumber"], "USE_IP=127.0.0.1",
+                        "USE_PORT=8100", "MJPEG_SERVER_PORT=0", "test"], check=True)
+    elif args.cmd == "home":
+        request(phone, "/wda/homescreen", {})
+    elif args.cmd == "screenshot":
+        image = base64.b64decode(request(phone, "/screenshot")["value"])
+        with tempfile.NamedTemporaryFile(suffix=".png", delete=False) as out:
+            out.write(image)
+        print(out.name)
+    elif args.cmd in ("tree", "size", "status"):
+        path = {"tree": "/source", "size": "/window/size", "status": "/status"}[args.cmd]
+        print(request(phone, path)["value"])
+    else:
+        session = request(phone, "/status").get("sessionId")
+        if not session:
+            session = request(phone, "/session", {"capabilities": {"alwaysMatch": {}}})["value"]["sessionId"]
+        prefix = f"/session/{session}/wda/"
+        if args.cmd == "tap":
+            request(phone, prefix + "tap", dict(x=args.x, y=args.y))
+        elif args.cmd == "swipe":
+            request(phone, prefix + "swipe", dict(direction=args.direction))
+        else:
+            request(phone, prefix + "apps/launch", dict(bundleId=args.bundle))
+
+
+if __name__ == "__main__":
+    try:
+        main()
+    except (OSError, EOFError, http.client.HTTPException, subprocess.CalledProcessError) as exc:
+        sys.exit(str(exc))
