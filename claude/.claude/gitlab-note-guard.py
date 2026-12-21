@@ -8,6 +8,7 @@ See memory feedback_review_before_posting_external.
 
 import json
 import re
+import shlex
 import sys
 
 # The note paths below also exist on other APIs (Sentry: /issues/:id/notes/),
@@ -29,18 +30,38 @@ PUBLISHES = re.compile(
 GLAB_PORCELAIN = re.compile(r"\bglab\s+(?:mr|issue)\s+(?:note|comment)\b")
 
 # Signals that a `glab api` / `curl` call is a write rather than a read.
+# -f/-F are glab api fields and curl forms; -D is curl's dump-header, so -d stays lowercase.
 WRITES = re.compile(
     r"""
-      -X\s*(?:POST|PUT|PATCH)
-    | --method[=\s]+(?:POST|PUT|PATCH)
+      -X\s*(?i:POST|PUT|PATCH)
+    | --method[=\s]+(?i:POST|PUT|PATCH)
     | --input\b
-    | (?:^|\s)-f\s
-    | --field\b
-    | (?:^|\s)-d\s
+    | (?:^|\s)-[fF](?:\s|$)
+    | --(?:raw-)?field\b
+    | (?:^|\s)-d(?:\s|$)
     | --data(?:-raw|-binary|-urlencode)?\b
     """,
-    re.VERBOSE | re.IGNORECASE,
+    re.VERBOSE,
 )
+
+def segments(command: str) -> list[str]:
+    """Split a shell command into simple commands, keeping quoted text intact."""
+    lexer = shlex.shlex(command.replace("\\\n", " "), posix=True, punctuation_chars=";&|()\n")
+    lexer.whitespace = " \t\r"
+    lexer.commenters = ""
+    try:
+        tokens = list(lexer)
+    except ValueError:
+        return [command]  # unbalanced quotes: judge the whole command
+    out, cur = [], []
+    for tok in tokens:
+        if set(tok) <= set(";&|()\n"):
+            out.append(" ".join(cur))
+            cur = []
+        else:
+            cur.append(tok)
+    out.append(" ".join(cur))
+    return [seg for seg in out if seg]
 
 REASON = (
     "Blocked: this would publish a GitLab note immediately, and published notes "
@@ -64,9 +85,9 @@ def main() -> int:
     if not isinstance(command, str) or not GITLAB.search(command):
         return 0
 
-    publishes = bool(PUBLISHES.search(command))
-    # Reading notes is fine; only deny when the call carries a body or method.
-    blocked = GLAB_PORCELAIN.search(command) or (publishes and WRITES.search(command))
+    # Reading notes is fine; deny a simple command that names a note endpoint and carries a body or method.
+    writes_note = any(PUBLISHES.search(seg) and WRITES.search(seg) for seg in segments(command))
+    blocked = GLAB_PORCELAIN.search(command) or writes_note
     # bulk_publish / publish are POST-only, so the endpoint alone is enough.
     blocked = blocked or re.search(r"/draft_notes/(?:bulk_publish|[^/\s'\"]+/publish)\b", command)
 
