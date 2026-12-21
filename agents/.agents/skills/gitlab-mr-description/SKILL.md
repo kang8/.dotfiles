@@ -115,6 +115,9 @@ open beside it.
 A dense visual is a cut, not an addition — it replaces the paragraph that would
 otherwise describe it.
 
+Upload screenshots with `~/Projects/main/bin/gitlab-upload <group/project>
+<file>...`; it prints the `![name](/uploads/...)` line to paste.
+
 ## Step 5 — Push
 
 The MR exists after Step 1, so this is always an update. Heredoc the body to a
