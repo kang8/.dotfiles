@@ -185,7 +185,6 @@ cask "visual-studio-code"
 cask "yubico-authenticator"
 cask "zed"
 cask "zoom-for-it-admins"
-tap "abue-ammar/tinycast", trusted: true
 tap "azure/kubelogin"
 tap "datadog-labs/pack"
 tap "dzirtusss/tap"
