@@ -2,6 +2,7 @@ model = "gpt-6.3-astra"
 model_reasoning_effort = "medium"
 personality = "pragmatic"
 approvals_reviewer = "auto_review"
+default_permissions = "dev"
 
 developer_instructions = """
 ## Browser
@@ -19,11 +20,6 @@ Missing app: `npx playwright install chromium`. The codex in-app browser
 (`iab`) fails from a herdr pane with "browser access host is unavailable".
 """
 
-sandbox_mode = "workspace-write"
-
-[sandbox_workspace_write]
-writable_roots = ["/Users/kang/.cache/uv"]
-
 [shell_environment_policy]
 inherit = "core"
 
@@ -37,6 +33,36 @@ terminal_title = [
 hooks = true
 memories = true
 prevent_idle_sleep = true
+network_proxy = true
+
+# Matches Claude Code's sandbox: write ~/Projects and tool caches; reach only allowlisted domains.
+[permissions.dev]
+extends = ":workspace"
+
+[permissions.dev.filesystem]
+"/Users/kang/Projects" = "write"
+"/Users/kang/.cache/uv" = "write"
+"/Users/kang/.local/share/uv/tools" = "write"
+"/Users/kang/Library/pnpm" = "write"
+"/Users/kang/.cache/node/corepack" = "write"
+"/Users/kang/.cache/prek" = "write"
+"/Users/kang/.snowflake/logs" = "write"
+"/Users/kang/.sentry" = "write"
+
+[permissions.dev.network]
+enabled = true
+
+[permissions.dev.network.domains]
+"api.day.app" = "allow"
+"api.pnpm.io" = "allow"
+"gitlab.rightcapital.io" = "allow"
+"right.atlassian.net" = "allow"
+"sentry.io" = "allow"
+"*.sentry.io" = "allow"
+
+[permissions.dev.network.unix_sockets]
+"/Users/kang/.config/herdr/herdr.sock" = "allow"
+"/Users/kang/.ssh/agent" = "allow"
 
 [desktop]
 ambient-suggestions-enabled = true

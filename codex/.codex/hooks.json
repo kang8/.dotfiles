@@ -9,6 +9,15 @@
           }
         ],
         "matcher": "^Bash$"
+      },
+      {
+        "matcher": "^Bash$",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "python3 -I ~/.claude/hooks/verify-gate.py record"
+          }
+        ]
       }
     ],
     "PostToolUseFailure": [
@@ -23,6 +32,23 @@
       }
     ],
     "PreToolUse": [
+      {
+        "matcher": "^Bash$",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "bash ~/.claude/hooks/block-dangerous-git.sh"
+          },
+          {
+            "type": "command",
+            "command": "python3 ~/.claude/gitlab-note-guard.py"
+          },
+          {
+            "type": "command",
+            "command": "python3 -I ~/.claude/hooks/verify-gate.py gate"
+          }
+        ]
+      },
       {
         "hooks": [
           {
