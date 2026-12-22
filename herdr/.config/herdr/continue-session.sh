@@ -1,63 +1,139 @@
 #!/bin/sh
-# Opens a fresh Claude Code pane beside the focused one, drafted to read the old session plus the old draft.
-# The old draft comes from ctrl+g's editor (pastes expanded), else the prompt idle-compact-nudge.py blocked.
-set -u
+# Draft a handoff to a fresh Codex without submitting either prompt.
+set -eu
 
-# Optional pane id argument for testing; the key binding acts on the focused pane.
-if [ $# -gt 0 ]; then info=$(herdr pane get "$1"); else info=$(herdr pane current); fi || exit 1
-[ "$(printf '%s' "$info" | jq -r '.result.pane.agent // empty')" = claude ] || exit 0
-pane=$(printf '%s' "$info" | jq -r '.result.pane.pane_id')
-cwd=$(printf '%s' "$info" | jq -r '.result.pane.cwd')
-sid=$(printf '%s' "$info" | jq -r '.result.pane.agent_session.value // empty')
-[ -n "$sid" ] || exit 1
+# The shortcut uses the focused pane. Tests can pass a pane ID.
+if [ $# -gt 0 ]; then info=$(herdr pane get "$1"); else info=$(herdr pane current); fi
+pane=$(printf '%s' "$info" | jq -er '.result.pane.pane_id')
+agent=$(printf '%s' "$info" | jq -er '.result.pane.agent | select(. == "codex" or . == "claude")') || exit 0
+herdr_sid=$(printf '%s' "$info" | jq -er --arg agent "$agent" '
+  .result.pane.agent_session | select(.agent == $agent and .kind == "id")
+  | .value | strings | select(test("^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}\\z"; "i"))') || herdr_sid=
+cwd=$(printf '%s' "$info" | jq -er '.result.pane.cwd | strings | select(startswith("/"))')
 
-# Start the new Claude first; it boots while the old draft is copied.
-new=$(herdr pane split "$pane" --direction right --cwd "$cwd" | jq -r '.result.pane.pane_id') || exit 1
-herdr pane focus --pane "$pane" --direction right >/dev/null
-herdr pane run "$new" claude >/dev/null
+# A suspended agent keeps its label. Only accept the agent alone or with its editor.
+foreground() {
+  herdr pane process-info --pane "$1" | jq -er --arg agent "$2" '
+    def named($name): .name == $name or ((.argv0 // "") | split("/")[-1]) == $name;
+    .result.process_info | select(.foreground_process_group_id and .foreground_process_group_id != .shell_pid)
+    | .foreground_processes
+    | (.[] | select(named($agent)) | .pid | numbers) as $pid
+    | if length == 1 then $pid
+      elif length == 2 then .[] | select(named("nvim") and .pid and .argv[-1])
+        | "\($pid):\(.pid):\(.argv[-1])"
+      else empty end'
+}
 
-dir="$HOME/.cache/claude-continue"
-mkdir -p "$dir"
-draft="$dir/$sid.draft"
-rm -f "$draft"
-# ctrl+g opens the draft in nvim; save a copy and quit without touching the draft.
-herdr pane send-keys "$pane" ctrl+g >/dev/null
-i=0
-# Keys sent once nvim owns the terminal queue up for it, even before it draws.
-while [ $i -lt 50 ] && ! herdr pane process-info --pane "$pane" | jq -e '.result.process_info.foreground_processes[] | select(.argv0 | test("vim"))' >/dev/null; do
-  sleep 0.1
-  i=$((i + 1))
-done
-herdr pane send-keys "$pane" esc >/dev/null
-herdr pane send-text "$pane" ":noautocmd w! $draft" >/dev/null
-herdr pane send-keys "$pane" enter >/dev/null
-herdr pane send-text "$pane" ":q!" >/dev/null
-herdr pane send-keys "$pane" enter >/dev/null
-i=0
-while [ $i -lt 50 ] && [ ! -f "$draft" ]; do
-  sleep 0.1
-  i=$((i + 1))
-done
+# Codex can report idle even with a menu open. Check the visible prompt too.
+input_visible() {
+  herdr pane read "$1" --source visible | awk -v mark="$2" -v fresh="$3" '
+    index($0, mark) == 1 { prompt = $0; footer = 0; if (!fresh) dialog = 0 }
+    prompt && /[?] for shortcuts|^ +[Gg][Pp][Tt]-.* ·|Context [0-9]+% left/ { footer = 1 }
+    /reverse-i-search:|[Ee]sc to cancel|[Ee]nter to (select|confirm)|[Ee]sc to interrupt/ { dialog = 1 }
+    # A blank row separates the composer from the wrapped model line and optional hint.
+    !fresh && mark == "›" && prompt && NF {
+      if (/^ +[Gg][Pp][Tt]-/) status = NR > last + 1 ? $0 : ""
+      else if (status && /^ +(← for agents · )?[?] for shortcuts *$/) next
+      else if (status && NR == last + 1 && sub(/^ +/, "")) status = status $0
+      else status = ""
+      sub(/ +$/, "", status)
+      last = NR
+    }
+    END {
+      if (dialog || prompt ~ /^› \/[a-z-]*$/) exit 2
+      if (!prompt || (fresh && (!footer || prompt !~ /Ask Codex to do anything/))) exit 1
+      n = split(status, item, / *· */)
+      if (item[n] !~ /^[[:xdigit:]]{8}(-[[:xdigit:]]{4}){3}-[[:xdigit:]]{12}$/) exit
+      for (i = 2; i < n; i++)
+        if (item[i] ~ /^Context *([0-9]{1,2}|100)% *left$/) {
+          gsub(/[^0-9]/, "", item[i])
+          print item[n], item[i]
+          break
+        }
+    }'
+}
 
-# Claude Code prepends its last response as "# " lines, ending at "Write your reply below this line"; drop them.
-prompt=$(awk '
-  { lines[NR] = $0 }
-  /^# .*Write your reply below this line/ { cut = NR }
-  END { start = cut + 1; while (start <= NR && lines[start] == "") start++; for (i = start; i <= NR; i++) print lines[i] }
-' "$draft" 2>/dev/null)
-rm -f "$draft"
-pending="$dir/$sid.txt"
-if [ -z "$prompt" ] && [ -f "$pending" ]; then
-  prompt=$(cat "$pending")
+if [ "$agent" = codex ]; then mark=›; else mark=❯; fi
+footer=$(input_visible "$pane" "$mark" 0) || exit 0
+sid=${footer%% *}
+sid=${sid:-$herdr_sid}
+[ -n "$sid" ] || exit 0
+
+codex=${CODEX_HOME:-$HOME/.codex}
+codex=${codex%/}
+pending=/dev/null
+if [ "$agent" = codex ]; then
+  set -- "$codex"/sessions/????/??/??/rollout-*-"$sid".jsonl
+else
+  set -- "${CLAUDE_CONFIG_DIR:-$HOME/.claude}"/projects/*/"$sid".jsonl
+  blocked="$HOME/.cache/claude-continue/$sid.txt"
+  if [ -f "$blocked" ]; then pending=$blocked; fi
 fi
-rm -f "$pending"
+ref="$agent $sid"
+if [ "$#" = 1 ] && [ -f "$1" ] && [ -r "$1" ]; then
+  ref=$1
+elif [ "${footer##* }" = 100 ] && [ "$#" = 1 ] && [ ! -e "$1" ]; then
+  ref=
+fi
 
-# Type once the input box is drawn (~0.3s); herdr's idle status lags ~4s behind it.
+# Herdr can attribute a thread to another pane. Compare its own two reports for switches.
+herdr agent get "$pane" | jq -e --arg kind "$agent" --arg sid "$herdr_sid" --arg footer "$footer" '
+  .result.agent | (.agent_session.value // "") as $current
+  | .agent == $kind and ($current == $sid or ($footer != "" and ($current == "" or $sid == "")))
+  and .interactive_ready != false and (.agent_status == "idle" or .agent_status == "done")' >/dev/null || exit 0
+pid=$(foreground "$pane" "$agent") || exit 0
+case "$pid" in *:*) exit 0 ;; esac
+herdr agent send-keys "$pane" ctrl+g >/dev/null
+
+# Ctrl+G writes expanded pastes to the editor file, including a zero-byte empty draft.
 i=0
-while [ $i -lt 100 ] && ! herdr pane read "$new" --source visible | grep -q '^❯'; do
-  sleep 0.1
+while [ "$i" -lt 100 ]; do
+  editor=$(foreground "$pane" "$agent") || editor=
+  case "$editor" in
+    "$pid":*:*) break ;;
+    ""|"$pid") sleep 0.05 ;;
+    *) exit 1 ;;
+  esac
   i=$((i + 1))
 done
+[ "$i" -lt 100 ] || exit 1
+file=${editor#*:*:}
+case "$agent:$file" in
+  codex:"$codex"/editor/.tmp*.md | claude:/*/claude-prompt-*.md) ;;
+  *) exit 1 ;;
+esac
+[ -f "$file" ] || exit 1
+draft=$(jq -Rs . "$file")
+# Recheck both PIDs and the file just before sending one batch of keys.
+[ "$(foreground "$pane" "$agent")" = "$editor" ] || exit 1
+herdr pane send-keys "$pane" esc : q '!' enter >/dev/null
 
-text=$(printf '读一下 %s 中的内容\n\n%s' "$sid" "$prompt")
+text=$(printf '%s' "$draft" | jq -er --arg agent "$agent" --arg ref "$ref" --rawfile pending "$pending" '
+  if $agent == "claude" then
+    sub("\\A(?:#[^\n]*\n|\n)*?# [^\n]*Write your reply below this line[^\n]*\n*"; "")
+  else . end
+  | if . == "" then $pending else . end
+  | if $ref == "" then . else "读一下旧会话的内容（\($ref)）" + (if . == "" then "" else "\n\n" + . end) end
+  | select(test("[\u0000\u001b]") | not)
+  | if . == "" then "" else "\u001b[200~\(.)\u001b[201~" end')
+
+new=$(herdr pane split "$pane" --direction right --cwd "$cwd" --focus | jq -er '.result.pane.pane_id')
+herdr pane run "$new" codex >/dev/null
+[ -n "$text" ] || exit 0
+# The prompt can appear before Herdr identifies the foreground process.
+i=0
+while :; do
+  if input_visible "$new" › 1; then
+    herdr pane get "$new" | jq -e --arg id "$new" '
+      .result.pane | .pane_id == $id and (.agent == null or .agent == "codex")
+      and .agent_status != "blocked" and .agent_status != "working"' >/dev/null
+    if target=$(foreground "$new" codex); then break; fi
+  else
+    [ "$?" -eq 1 ] || exit 1
+  fi
+  i=$((i + 1))
+  [ "$i" -lt 200 ] || exit 1
+  sleep 0.05
+done
+case "$target" in *:*) exit 1 ;; esac
 exec herdr pane send-text "$new" "$text"

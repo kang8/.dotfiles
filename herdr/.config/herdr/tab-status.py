@@ -13,6 +13,8 @@ import time
 # Same glyphs as [ui] status_indicators = "symbols"
 GLYPHS = {"working": "◐", "blocked": "×", "done": "✓"}
 PREFIXES = tuple(f"{glyph} " for glyph in GLYPHS.values())
+CODEX_LABELS = {"working": "▶ 运行中 · codex", "blocked": "⚠ 等确认 · codex"}
+ERRORS = (subprocess.SubprocessError, OSError, ValueError, KeyError)
 INTERVAL_SECONDS = 2
 SOCKET_PATH = os.environ.get(
     "HERDR_SOCKET_PATH", os.path.expanduser("~/.config/herdr/herdr.sock")
@@ -54,13 +56,29 @@ def strip_prefix(label):
     return label
 
 
-def sync(clear=False):
+def sync_tabs(clear):
     for tab in herdr("tab", "list")["tabs"]:
         glyph = None if clear else GLYPHS.get(tab["agent_status"])
         base = strip_prefix(tab["label"])
         wanted = f"{glyph} {base}" if glyph else base
         if wanted != tab["label"]:
             herdr("tab", "rename", tab["tab_id"], wanted)
+
+
+def sync_panes(panes, clear):
+    for pane in panes:
+        label = pane.get("label") or None
+        if label and label not in CODEX_LABELS.values():
+            continue
+        wanted = None
+        if not clear and pane.get("agent") == "codex":
+            wanted = CODEX_LABELS.get(pane.get("agent_status"))
+        if wanted != label:
+            try:
+                herdr("pane", "rename", pane["pane_id"], wanted or "--clear")
+            except ERRORS as error:
+                # A pane can close between the snapshot and the rename.
+                print(f"tab-status: pane: {error}", file=sys.stderr, flush=True)
 
 
 def window_title(snapshot):
@@ -72,7 +90,17 @@ def window_title(snapshot):
         {},
     )
     task = (pane.get("terminal_title_stripped") or "").strip()
-    if task in SHELL_TITLES or task.startswith(("/", "~", "%")) or task == workspace:
+    codex_placeholder = pane.get("agent") == "codex" and (
+        not task
+        or task.lower() == "codex"
+        or task == os.path.basename((pane.get("cwd") or "").rstrip("/"))
+    )
+    if (
+        codex_placeholder
+        or task in SHELL_TITLES
+        or task.startswith(("/", "~", "%"))
+        or task == workspace
+    ):
         tab = next(
             (t for t in snapshot["tabs"] if t["tab_id"] == snapshot["focused_tab_id"]),
             {},
@@ -87,14 +115,32 @@ def window_title(snapshot):
 last_title = None
 
 
-def sync_window_title():
+def sync_window_title(snapshot):
     global last_title
-    title = window_title(request("session.snapshot")["snapshot"])
+    title = window_title(snapshot)
     if title != last_title:
         result = request("client.window_title.set", {"title": title})
         # With no client attached nothing was set; retry once one attaches
         if result.get("reason") != "no_foreground_client":
             last_title = title
+
+
+def sync(clear=False):
+    global last_title
+    try:
+        sync_tabs(clear)
+    except ERRORS as error:
+        # The server may be down or restarting; retry on the next tick
+        print(f"tab-status: {error}", file=sys.stderr, flush=True)
+    try:
+        snapshot = request("session.snapshot")["snapshot"]
+        sync_panes(snapshot["panes"], clear)
+        if not clear:
+            sync_window_title(snapshot)
+    except ERRORS as error:
+        # Resend on the next tick, since a restarted server forgets the title
+        last_title = None
+        print(f"tab-status: session: {error}", file=sys.stderr, flush=True)
 
 
 def stop(_signum, _frame):
@@ -111,18 +157,6 @@ def stop(_signum, _frame):
 signal.signal(signal.SIGTERM, stop)
 signal.signal(signal.SIGINT, stop)
 
-ERRORS = (subprocess.SubprocessError, OSError, ValueError, KeyError)
-
 while True:
-    try:
-        sync()
-    except ERRORS as error:
-        # The server may be down or restarting; retry on the next tick
-        print(f"tab-status: {error}", file=sys.stderr, flush=True)
-    try:
-        sync_window_title()
-    except ERRORS as error:
-        # Resend on the next tick, since a restarted server forgets the title
-        last_title = None
-        print(f"tab-status: window title: {error}", file=sys.stderr, flush=True)
+    sync()
     time.sleep(INTERVAL_SECONDS)
