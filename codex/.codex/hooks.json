@@ -57,6 +57,17 @@
           }
         ],
         "matcher": "^Bash$"
+      },
+      {
+        "matcher": "^request_user_input(_async)?$",
+        "hooks": [
+          {
+            "async": true,
+            "command": "node ~/.codex/hooks/codex-notify.mjs",
+            "timeout": 10,
+            "type": "command"
+          }
+        ]
       }
     ],
     "SessionStart": [

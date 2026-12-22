@@ -26,29 +26,45 @@ function nameHerdrTab(sessionId) {
 }
 
 async function main() {
-  const stdinData = await text(process.stdin);
-  const hookData = JSON.parse(stdinData);
-
-  nameHerdrTab(hookData.session_id);
-
-  const { cwd, last_assistant_message } = hookData;
-
-  const projectName = cwd?.split('/').pop() || 'Unknown Project';
-  const body = last_assistant_message
-    ? last_assistant_message.slice(0, 200)
-    : 'Done';
+  const data = JSON.parse(await text(process.stdin));
+  const { hook_event_name, tool_name } = data;
+  let notification;
+  if (hook_event_name === 'Stop') {
+    nameHerdrTab(data.session_id);
+    notification = {
+      title: data.cwd?.split('/').pop() || 'Unknown Project',
+      body: data.last_assistant_message?.slice(0, 200) || 'Done',
+      group: 'Codex',
+    };
+  } else if (
+    hook_event_name === 'PreToolUse' &&
+    ['request_user_input', 'request_user_input_async'].includes(tool_name)
+  ) {
+    notification = {
+      title: 'Codex',
+      body: 'Codex 有问题等你回答，请查看终端。',
+      group: 'Codex · Action Needed',
+      level: 'critical',
+      volume: '5',
+      sound: 'alarm',
+      call: '1',
+      isArchive: '1',
+    };
+  } else {
+    return;
+  }
 
   await fetch('https://api.day.app/push', {
     method: 'POST',
     headers: { 'Content-Type': 'application/json; charset=utf-8' },
     body: JSON.stringify({
       device_key: process.env.BARK_KEY,
-      title: projectName,
-      body,
-      group: 'Codex',
       icon: 'https://openai.com/favicon.ico',
+      ...notification,
     }),
+    signal: AbortSignal.timeout(8000),
   });
 }
 
-main();
+// A failed notification must never interrupt a question or a completed turn.
+main().catch(() => {});
