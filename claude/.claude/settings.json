@@ -18,6 +18,7 @@
   },
   "env": {
     "CLAUDE_CODE_FORCE_TERMINAL_IMAGES": "1",
+    "CLAUDE_CODE_IMAGE_THUMBNAILS": "1",
     "CLAUDE_CODE_PLUGIN_DIRS": "~/.claude/mods/branch-copy-id",
     "CLAUDE_CODE_PROMPT_CACHE_TTL": "1h",
     "CLAUDE_CODE_SCROLL_SPEED": "2",
