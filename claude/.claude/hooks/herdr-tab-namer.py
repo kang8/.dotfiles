@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
-"""Stop hook: rename a default-numbered herdr tab ("3", "✓ 8") after its Claude panes' titles.
+"""Stop hook: rename a default-numbered herdr tab ("3", "✓ 8") after its agents' titles.
 
-The hook itself only checks the tab label (two herdr calls); a detached worker does the rename.
+Claude detaches a worker here. Codex launches this script detached with --codex-session ID.
 `--session-name NAME` (run by statusline-command.sh after /rename) replaces any label.
 Every error exits 0 so Claude Code never notices the hook.
 """
@@ -25,7 +25,7 @@ GENERIC_TITLE_RE = re.compile(
 )
 STATE_DIR = Path.home() / ".cache" / "herdr-tab-namer"
 HERDR = os.environ.get("HERDR_BIN_PATH") or "herdr"
-# tab-status.py may rewrite the label from a stale read; check once more after its 2s tick
+# Allow for a late Codex title or a stale label from tab-status.py's 2s tick.
 RECHECK_SECONDS = 3
 
 
@@ -76,12 +76,42 @@ def shorten(text):
     return cut
 
 
-def build_name(tab_id, own_pane):
-    panes = [p for p in herdr("pane", "list")["panes"] if p.get("tab_id") == tab_id and p.get("agent")]
+def codex_id(pane):
+    if pane.get("agent") == "codex":
+        return (pane.get("agent_session") or {}).get("value")
+
+
+def codex_titles(session_ids):
+    home = Path(os.environ.get("CODEX_HOME") or Path.home() / ".codex")
+    titles = {}
+    try:
+        with (home / "session_index.jsonl").open("rb") as index:
+            for line in index:
+                try:
+                    row = json.loads(line)
+                    if row["id"] in session_ids:
+                        # Renames append a new entry for the same session.
+                        titles[row["id"]] = " ".join(row["thread_name"].split())
+                except (ValueError, KeyError, TypeError, AttributeError):
+                    continue
+    except OSError:
+        pass
+    return titles
+
+
+def build_name(panes, tab_id, own_pane, codex_session):
+    panes = [p for p in panes if p.get("tab_id") == tab_id and p.get("agent")]
     panes.sort(key=lambda p: p.get("pane_id") != own_pane)
+    ids = {sid for p in panes if (sid := codex_id(p))}
+    names = codex_titles(ids) if ids else {}
+    if codex_session and not names.get(codex_session):
+        return ""
     titles = []
     for p in panes:
-        t = clean(p.get("terminal_title_stripped"))
+        if p["agent"] == "codex":
+            t = names.get(codex_id(p))
+        else:
+            t = clean(p.get("terminal_title_stripped"))
         if t and not any(t.lower() in o.lower() or o.lower() in t.lower() for o in titles):
             titles.append(t)
     if not titles:
@@ -94,25 +124,35 @@ def build_name(tab_id, own_pane):
     return name
 
 
-def worker():
-    tab_id = sys.argv[2]
+def worker(tab_id=None, codex_session=None):
+    own_pane = os.environ.get("HERDR_PANE_ID")
     STATE_DIR.mkdir(parents=True, exist_ok=True)
-    lock = open(STATE_DIR / f"{re.sub(r'[^A-Za-z0-9]', '_', tab_id)}.lock", "w")
-    try:
-        fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
-    except OSError:
-        return  # another pane of this tab is already renaming it
     for attempt in range(2):
+        panes = herdr("pane", "list")["panes"]
+        if codex_session:
+            # Moving a pane can invalidate both HERDR_*_ID values.
+            matches = [p for p in panes if codex_id(p) == codex_session]
+            if len(matches) != 1 or (tab_id and matches[0]["tab_id"] != tab_id):
+                return
+            tab_id = matches[0]["tab_id"]
+            own_pane = matches[0]["pane_id"]
+        if attempt == 0:
+            lock = open(STATE_DIR / f"{re.sub(r'[^A-Za-z0-9]', '_', tab_id)}.lock", "w")
+            try:
+                fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
+            except OSError:
+                return  # another pane of this tab is already renaming it
         label = herdr("tab", "get", tab_id)["tab"]["label"]
         prefix = default_prefix(label)
         if prefix is None:
             return
-        name = build_name(tab_id, os.environ.get("HERDR_PANE_ID"))
-        if not name:
-            return  # no topic yet; the next Stop retries
-        herdr("tab", "rename", tab_id, prefix + name)
-        with open(STATE_DIR / "renames.log", "a", encoding="utf-8") as log:
-            log.write(f"{time.strftime('%F %T')} {tab_id} {label!r} -> {prefix + name!r}\n")
+        name = build_name(panes, tab_id, own_pane, codex_session)
+        if name:
+            herdr("tab", "rename", tab_id, prefix + name)
+            with open(STATE_DIR / "renames.log", "a", encoding="utf-8") as log:
+                log.write(f"{time.strftime('%F %T')} {tab_id} {label!r} -> {prefix + name!r}\n")
+        elif not codex_session:
+            return  # Claude retries on the next Stop.
         if attempt == 0:
             time.sleep(RECHECK_SECONDS)
 
@@ -136,7 +176,13 @@ def apply_session_name(name):
 
 
 def main():
-    if os.environ.get("HERDR_ENV") != "1" or not os.environ.get("HERDR_TAB_ID"):
+    if os.environ.get("HERDR_ENV") != "1":
+        return
+    if sys.argv[1:2] == ["--codex-session"]:
+        if sys.argv[2]:
+            worker(codex_session=sys.argv[2])
+        return
+    if not os.environ.get("HERDR_TAB_ID"):
         return
     if sys.argv[1:2] == ["--session-name"]:
         STATE_DIR.mkdir(parents=True, exist_ok=True)
@@ -160,7 +206,7 @@ def main():
 
 if __name__ == "__main__":
     try:
-        worker() if sys.argv[1:2] == ["--worker"] else main()
+        worker(tab_id=sys.argv[2]) if sys.argv[1:2] == ["--worker"] else main()
     except Exception:
         pass
     sys.exit(0)
