@@ -61,7 +61,7 @@ description = "continue this Claude session in a new pane"
 key = "cmd+shift+r"
 type = "shell"
 command = "$HOME/.config/herdr/quote-selection.sh"
-description = "quote the selection into the Claude Code draft"
+description = "quote the selection into the focused agent draft"
 
 # kitty's ctrl+shift+e reads the whole herdr screen; this hints the focused
 # pane. Run `herdr plugin link ~/.config/herdr/link-hints` once.
