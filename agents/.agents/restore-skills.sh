@@ -136,6 +136,16 @@ if [[ -f $USER_INVOCABLE_ONLY ]]; then
              fm && $0 == "---" && !found { print "disable-model-invocation: true"; fm = 0 }
              fm && $0 == "---" { fm = 0 }
              { print }' "$skill" >"${skill}.tmp" && mv "${skill}.tmp" "$skill"
+        # Codex ignores that key and reads policy.allow_implicit_invocation from agents/openai.yaml.
+        yaml="${SKILLS}/${name}/agents/openai.yaml"
+        mkdir -p "$(dirname "$yaml")"
+        if grep -q 'allow_implicit_invocation:' "$yaml" 2>/dev/null; then
+            :
+        elif grep -q '^policy:' "$yaml" 2>/dev/null; then
+            awk '{ print } /^policy:/ { print "  allow_implicit_invocation: false" }' "$yaml" >"${yaml}.tmp" && mv "${yaml}.tmp" "$yaml"
+        else
+            printf 'policy:\n  allow_implicit_invocation: false\n' >>"$yaml"
+        fi
     done < <(awk 'NF && $1 !~ /^#/ { print $1 }' "$USER_INVOCABLE_ONLY")
 fi
 
