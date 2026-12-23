@@ -55,7 +55,7 @@ description = "send the current file reference from nvim to Claude or Codex"
 key = "cmd+shift+i"
 type = "shell"
 command = "$HOME/.config/herdr/continue-session.sh"
-description = "prefill a fresh Codex pane with the Claude or Codex history reference and draft"
+description = "prefill a fresh pane of the same agent (Claude or Codex) with the history reference and draft"
 
 [[keys.command]]
 key = "cmd+shift+r"

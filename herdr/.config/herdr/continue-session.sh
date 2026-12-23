@@ -1,5 +1,5 @@
 #!/bin/sh
-# Draft a handoff to a fresh Codex without submitting either prompt.
+# Draft a handoff to a fresh pane of the same agent without submitting either prompt.
 set -eu
 
 # The shortcut uses the focused pane. Tests can pass a pane ID.
@@ -16,7 +16,8 @@ foreground() {
   herdr pane process-info --pane "$1" | jq -er --arg agent "$2" '
     def named($name): .name == $name or ((.argv0 // "") | split("/")[-1]) == $name;
     .result.process_info | select(.foreground_process_group_id and .foreground_process_group_id != .shell_pid)
-    | .foreground_processes
+    # Claude keeps an aspell child running for spellcheck.
+    | [.foreground_processes[] | select(.name != "aspell")]
     | (.[] | select(named($agent)) | .pid | numbers) as $pid
     | if length == 1 then $pid
       elif length == 2 then .[] | select(named("nvim") and .pid and .argv[-1])
@@ -27,11 +28,12 @@ foreground() {
 # Codex can report idle even with a menu open. Check the visible prompt too.
 input_visible() {
   herdr pane read "$1" --source visible | awk -v mark="$2" -v fresh="$3" '
+    # macOS awk treats ❯ and › as equal under ==; use index().
     index($0, mark) == 1 { prompt = $0; footer = 0; if (!fresh) dialog = 0 }
-    prompt && /[?] for shortcuts|^ +[Gg][Pp][Tt]-.* ·|Context [0-9]+% left/ { footer = 1 }
+    prompt && /[?] for shortcuts|shift[+]tab to cycle|^ +[Gg][Pp][Tt]-.* ·|Context [0-9]+% left/ { footer = 1 }
     /reverse-i-search:|[Ee]sc to cancel|[Ee]nter to (select|confirm)|[Ee]sc to interrupt/ { dialog = 1 }
     # A blank row separates the composer from the wrapped model line and optional hint.
-    !fresh && mark == "›" && prompt && NF {
+    !fresh && index(mark, "›") && prompt && NF {
       if (/^ +[Gg][Pp][Tt]-/) status = NR > last + 1 ? $0 : ""
       else if (status && /^ +(← for agents · )?[?] for shortcuts *$/) next
       else if (status && NR == last + 1 && sub(/^ +/, "")) status = status $0
@@ -41,7 +43,7 @@ input_visible() {
     }
     END {
       if (dialog || prompt ~ /^› \/[a-z-]*$/) exit 2
-      if (!prompt || (fresh && (!footer || prompt !~ /Ask Codex to do anything/))) exit 1
+      if (!prompt || (fresh && (!footer || (index(mark, "›") && prompt !~ /Ask Codex to do anything/)))) exit 1
       n = split(status, item, / *· */)
       if (item[n] !~ /^[[:xdigit:]]{8}(-[[:xdigit:]]{4}){3}-[[:xdigit:]]{12}$/) exit
       for (i = 2; i < n; i++)
@@ -118,16 +120,16 @@ text=$(printf '%s' "$draft" | jq -er --arg agent "$agent" --arg ref "$ref" --raw
   | if . == "" then "" else "\u001b[200~\(.)\u001b[201~" end')
 
 new=$(herdr pane split "$pane" --direction right --cwd "$cwd" --focus | jq -er '.result.pane.pane_id')
-herdr pane run "$new" codex >/dev/null
+herdr pane run "$new" "$agent" >/dev/null
 [ -n "$text" ] || exit 0
 # The prompt can appear before Herdr identifies the foreground process.
 i=0
 while :; do
-  if input_visible "$new" › 1; then
-    herdr pane get "$new" | jq -e --arg id "$new" '
-      .result.pane | .pane_id == $id and (.agent == null or .agent == "codex")
+  if input_visible "$new" "$mark" 1; then
+    herdr pane get "$new" | jq -e --arg id "$new" --arg agent "$agent" '
+      .result.pane | .pane_id == $id and (.agent == null or .agent == $agent)
       and .agent_status != "blocked" and .agent_status != "working"' >/dev/null
-    if target=$(foreground "$new" codex); then break; fi
+    if target=$(foreground "$new" "$agent"); then break; fi
   else
     [ "$?" -eq 1 ] || exit 1
   fi
