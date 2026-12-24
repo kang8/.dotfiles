@@ -259,7 +259,7 @@ _term_title() {
   local tab=$1 win=${2:-$1}
   case $TERM in
     xterm*|rxvt*|alacritty*|wezterm*|foot*|contour*|tmux*|screen*)
-      print -On "\e]2;${win:q}\a\e]1;${tab:q}\a"
+      print -nP "\e]2;${win:q}\a\e]1;${tab:q}\a"
       ;;
   esac
 }
