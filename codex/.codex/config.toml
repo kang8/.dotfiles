@@ -28,6 +28,22 @@ terminal_title = [
   "project-name",
   "five-hour-limit",
 ]
+status_line = [
+  "context-remaining",
+  "used-tokens",
+  "thread-id",
+  "model-with-reasoning",
+  "current-dir",
+  "approval-mode",
+  "estimated-thread-cost",
+  "weekly-limit",
+]
+status_line_use_colors = true
+status_line_provider = { server = "context-footer", tool = "statusline" }
+
+[mcp_servers.context-footer]
+command = "/bin/sh"
+args = ["-c", 'exec python3 -I -S -u "$HOME/.codex/statusline.py"']
 
 [features]
 hooks = true
