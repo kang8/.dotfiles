@@ -1,4 +1,5 @@
 model = "gpt-6.3-astra"
+model_context_window = 872000
 model_reasoning_effort = "medium"
 personality = "pragmatic"
 approvals_reviewer = "auto_review"
