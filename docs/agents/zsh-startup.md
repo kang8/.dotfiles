@@ -5,7 +5,8 @@ this repo) and load without oh-my-zsh. Core shell options, completion setup, and
 migrated aliases/helpers live in `zsh/.config/zsh/shell-defaults.zsh`;
 interactive typing/completion plugins (`compinit`, `ssh-agent`, `fzf-tab`,
 `zsh-autosuggestions`, `zsh-autopair`, `fast-syntax-highlighting`) are deferred
-until the first prompt is on screen via `zsh-defer`.
+until the first prompt is on screen via `zsh-defer`. In Herdr, zsh initializes the SSH
+agent before the first prompt so pane commands inherit the shared socket.
 
 A warm `zsh -i -c exit` takes ~22ms, and an interactive PTY shows the first
 prompt in ~45ms. Measure either side of a change: the `zprof` lines sit

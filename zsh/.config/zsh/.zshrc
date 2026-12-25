@@ -90,13 +90,16 @@ zstyle ':zce:*' search-case smartcase
 . $ZDOTDIR/key-bindings.zsh
 . $ZDOTDIR/local-zshrc.zsh
 
+# Herdr can launch a command before deferred plugins run.
+[[ $HERDR_ENV == 1 ]] && _init_ssh_agent
+
 # ---- Deferred interactive plugins (loaded after first prompt via zsh-defer) ----
 # Run completion + visual/typing plugins after the prompt is on screen so startup
 # stays ~15-20ms. In non-ZLE shells (`zsh -i -c ...`), run synchronously only if
 # needed; interactively, zsh-defer schedules them via `zle -F`.
 _load_deferred_plugins() {
   _init_completion
-  _init_ssh_agent
+  [[ $HERDR_ENV == 1 ]] || _init_ssh_agent
 
   # fzf-tab must load after compinit and fzf --zsh so it owns TAB (`^I`)
   if [[ -r $ZSH_PLUGINS_DIR/fzf-tab/fzf-tab.plugin.zsh ]]; then
