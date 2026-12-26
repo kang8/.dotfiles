@@ -1,6 +1,12 @@
 repos:
   - repo: local
     hooks:
+      - id: check-links
+        name: Check installed dotfiles and skill links
+        language: system
+        entry: python3 check-links.py
+        pass_filenames: false
+        always_run: true
       - id: format
         name: format
         language: system

@@ -19,11 +19,11 @@ cp -n .env.example .env || true
 ########
 echo "stow beginning!!!"
 
-stow_exclude=('~/' 'ibus-rime/' 'sublime-text/' 'wakatime/' 'gnupg/' 'raycast-script/' 'tampermonkey-scripts')
-
-for i in `ls -d */`; do
-    printf "%s\n" "${stow_exclude[@]}" | grep -x -q "$i" ||
-        ( echo "  stow $i" && stow $i )
+for dir in */; do
+    package=${dir%/}
+    grep -Fxq -- "$package" .stow-exclude && continue
+    echo "  stow $package"
+    stow "$package"
 done
 
 # Seed codex's config on a fresh machine only. config.toml is stow-ignored (see
