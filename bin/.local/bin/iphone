@@ -11,6 +11,7 @@ import struct
 import subprocess
 import sys
 import tempfile
+from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
 PROJECT = Path.home() / ".local/share/iphone-wda/node_modules/appium-webdriveragent/WebDriverAgent.xcodeproj"
@@ -86,6 +87,31 @@ def request_once(phone, path, body):
         conn.close()
 
 
+def profile_expiry(serial):
+    root = Path.home() / "Library/Developer/Xcode/DerivedData"
+    pattern = "WebDriverAgent-*/Build/Products/Debug-iphoneos/WebDriverAgentRunner-Runner.app/embedded.mobileprovision"
+    for path in sorted(root.glob(pattern), key=lambda p: p.stat().st_mtime, reverse=True):
+        try:
+            raw = subprocess.check_output(["/usr/bin/security", "cms", "-D", "-i", str(path)],
+                                          stderr=subprocess.DEVNULL)
+            profile = plistlib.loads(raw)
+            if serial in profile.get("ProvisionedDevices", []):
+                return profile["ExpirationDate"].replace(tzinfo=timezone.utc)
+        except (subprocess.CalledProcessError, OSError, plistlib.InvalidFileException, KeyError):
+            continue
+    return None
+
+
+def signing_options(serial):
+    expiry = profile_expiry(serial)
+    if expiry:
+        print("Local build profile expires", expiry.astimezone().isoformat(), file=sys.stderr)
+        if expiry > datetime.now(timezone.utc) + timedelta(days=2):
+            return []
+    print("Allowing Xcode to update WebDriverAgent provisioning", file=sys.stderr)
+    return ["-allowProvisioningUpdates"]
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     commands = parser.add_subparsers(dest="cmd", required=True)
@@ -106,7 +132,7 @@ def main():
         if not os.getenv("DEVELOPER_DIR") and Path("/Applications/Xcode.app").exists():
             os.environ["DEVELOPER_DIR"] = "/Applications/Xcode.app/Contents/Developer"
         subprocess.run(["xcodebuild", "-project", str(PROJECT), "-scheme", "WebDriverAgentRunner",
-                        "-destination", "id=" + phone["SerialNumber"], "USE_IP=127.0.0.1",
+                        *signing_options(phone["SerialNumber"]), "-destination", "id=" + phone["SerialNumber"], "USE_IP=127.0.0.1",
                         "USE_PORT=8100", "MJPEG_SERVER_PORT=0", "test"], check=True)
     elif args.cmd == "home":
         request(phone, "/wda/homescreen", {})
