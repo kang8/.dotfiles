@@ -55,6 +55,7 @@ agents/.agents/skills/*
 !agents/.agents/skills/mr-catch-up/
 !agents/.agents/skills/mr-watch/
 !agents/.agents/skills/rebase/
+!agents/.agents/skills/rename-tab/
 !agents/.agents/skills/ship/
 !agents/.agents/skills/squash-branch/
 !agents/.agents/skills/web-to-epub/

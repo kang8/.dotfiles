@@ -1,0 +1,5 @@
+interface:
+  display_name: 'Rename Tab'
+  short_description: 'Name the current Herdr tab from the conversation'
+policy:
+  allow_implicit_invocation: false
