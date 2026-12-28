@@ -20,7 +20,9 @@ gui:
   wrapLinesInDiffView: false
   skipRewordInEditorWarning: false # for skipping the confirmation before launching the reword editor
 git:
-  branchLogCmd: 'git log --graph --color=always --abbrev-commit --decorate --date=relative --pretty="%C(yellow)%h%Creset -%C(auto)%d%Creset %s %Cgreen(%cr) %C(bold blue)<%an>%Creset" {{branchName}} --'
+  branchLogs:
+    - customLogCommand: 'git log --graph --color=always --abbrev-commit --decorate --date=relative --pretty="%C(yellow)%h%Creset -%C(auto)%d%Creset %s %Cgreen(%cr) %C(bold blue)<%an>%Creset" {{branchName}} --'
+    - {}
   overrideGpg: true
   diffRenderers:
     - colorArg: always
@@ -32,7 +34,7 @@ notARepository: 'quit' # one of: 'prompt' | 'create' | 'skip' | 'quit'
 promptToReturnFromSubprocess: false # display confirmation when subprocess terminates
 keybinding:
   universal:
-    quit: 'Q' # <Shift-q>
+    quit: ['Q', <ctrl+c>] # <Shift-q>
     return: 'q' # return to previous menu, will quit if there's nowhere to return
     quitWithoutChangingDirectory: 'Q'
 customCommands:
