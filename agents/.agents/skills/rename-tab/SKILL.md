@@ -1,19 +1,16 @@
 ---
 name: rename-tab
-description: Rename the calling Herdr tab from conversation context or a supplied title. Run only on explicit user invocation.
+description: Rename the calling Herdr tab from the current conversation. Run only on explicit user invocation.
 disable-model-invocation: true
 ---
 
 Run only when the user explicitly invokes rename-tab. Work in the calling
 pane yourself. Stop unless `HERDR_ENV=1`.
 
-Use an explicit title verbatim. Otherwise choose a short title in the user's
-language naming the subject and goal of the latest substantive work. Ignore
-the naming request itself. Keep useful project identifiers and omit secrets.
-If the user supplies a transcript path, read its user turns and final replies
-as context only. If the file ends at an interruption, check for a continuation
-in the same directory whose filename includes the original thread ID as a
-parent. Ask for the topic if the evidence is ambiguous.
+This skill takes no arguments. Use only the current conversation to name
+the latest substantive task in a few words in the user's language. Ignore
+the rename request itself. Keep useful project identifiers and omit secrets.
+If there is no clear topic, leave the title unchanged and say why.
 
 Read `~/Projects/main/docs/delegation.md` before locating the pane. Run the
 following in one shell with the chosen title safely quoted as a literal.
