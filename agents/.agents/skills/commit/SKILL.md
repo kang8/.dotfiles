@@ -1,12 +1,11 @@
 ---
 name: commit
-description: Commit staged changes using the project's conventions, branching first when its workflow calls for it.
+description: Commit selected changes using the project's conventions, branching first when its workflow calls for it.
 disable-model-invocation: true
 argument-hint: '[amend [intent]]'
 ---
 
-You are creating a git commit from currently staged changes, following the
-active project's conventions.
+You are creating a git commit using the active project's conventions.
 
 The scope is the local commit, in both modes: the run ends once the commit
 exists and the report names its SHA. Publishing is the user's own business —
@@ -30,7 +29,7 @@ Route on it before running anything:
 - **Anything else** → report the argument as unrecognised, name the two accepted
   forms, and stop.
 
-## Step 1 — Sanity check staged changes
+## Step 1 — Select changes for a new commit
 
 Run in parallel:
 
@@ -38,8 +37,15 @@ Run in parallel:
 - `git diff --staged`
 - `git log --oneline -10`
 
-Commit exactly what is already staged — the user decides what goes in. If
-`git diff --staged` comes back empty, report that nothing is staged and stop.
+If anything is staged, commit exactly that selection, including partial files.
+
+When nothing is staged, inspect `git diff` and review untracked files listed by
+`git status --short --untracked-files=all`. Use the user's request to select
+the relevant changes. A bare `commit` covers a single clear group of changes.
+Leave unrelated edits, secrets and local artifacts out. If the scope is unclear,
+ask which changes belong together. If there are no changes, report it and stop.
+
+Stage only the selected paths or hunks, then verify `git diff --staged`.
 
 ## Step 2 — Decide if a branch must be created
 

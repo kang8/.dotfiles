@@ -112,7 +112,7 @@ alias c='codex'
 alias cont='claude --continue'
 alias resume='claude-resume'
 alias r='claude-resume'
-alias commit='claude commit'
+alias commit='codex \$commit'
 
 # Agent shells have no TTY: close stdin and cap runtime so a jira prompt fails fast instead of hanging.
 jira() {

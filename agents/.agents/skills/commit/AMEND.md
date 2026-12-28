@@ -5,12 +5,12 @@ the staged changes into `HEAD` and rewrite its message. No branch is created.
 
 ## 1 — Read the commit you are rewriting
 
-Run Step 1's commands, plus:
+Run only the three initial checks from Step 1, plus:
 
 - `git log -1 --format=%B` — the message you are replacing
 - `git show --stat --format= HEAD` — what the commit already carries
 
-An empty staged diff is fine here, unlike in Step 1: it means a reword.
+Leave unstaged changes alone. An empty staged diff means a reword.
 
 `amend` names a destination — the change lands in `HEAD` — and no state of
 `HEAD` overrides it. A merge commit amends as cleanly as any other, and the
