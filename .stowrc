@@ -1,0 +1,2 @@
+--ignore=(^|/)\.DS_Store$|/\.claude$|__pycache__|\.private-skills$
+--ignore=^\.claude/settings\.json$|^\.codex/(hooks\.json|rules/default\.rules)$

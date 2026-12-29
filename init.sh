@@ -7,7 +7,7 @@ mkdir -p ~/.local/bin || true
 # Ensure ~/.codex and ~/.pi/agent/extensions exist so stow folds into them
 # (links individual files) instead of turning the whole dir into a symlink and
 # polluting the repo with runtime data (sqlite, sessions, auth, logs).
-mkdir -p ~/.codex || true
+mkdir -p ~/.codex/rules ~/.claude
 mkdir -p ~/.pi/agent/extensions || true
 # Same folding trick for ~/.agents/skills: third-party skills live here as real
 # directories (restored from the Skillfile), ours arrive as stow symlinks.
@@ -25,6 +25,11 @@ for dir in */; do
     echo "  stow $package"
     stow "$package"
 done
+
+# Seed files rewritten by the local tools without replacing local edits.
+cp -n claude/.claude/settings.json ~/.claude/ || true
+cp -n codex/.codex/hooks.json ~/.codex/ || true
+cp -n codex/.codex/rules/default.rules ~/.codex/rules/ || true
 
 # Seed codex's config on a fresh machine only. config.toml is stow-ignored (see
 # codex/.stow-local-ignore) because Codex owns/rewrites it in place; `-n` never
