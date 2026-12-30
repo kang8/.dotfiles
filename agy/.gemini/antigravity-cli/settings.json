@@ -1,0 +1,7 @@
+{
+  "permissions": {
+    "allow": [
+      "write_file(/Users/kang/.cache/agents/scratch)"
+    ]
+  }
+}

@@ -3,6 +3,14 @@ export MANPAGER='nvim +Man!'
 export LC_ALL=en_US.UTF-8
 export ZSH_PLUGINS_DIR=$HOME/.local/share/zsh/plugins
 
+# Keep Herdr panes and shells launched by Alma on the same temporary directory.
+if [[ $HERDR_ENV == 1 || $TMPDIR == "$HOME/.config/alma/scratch" ]]; then
+  if [[ -d $HOME/.cache/agents/scratch ]] || mkdir -p -m 700 "$HOME/.cache/agents/scratch"; then
+    export TMPDIR="$HOME/.cache/agents/scratch"
+    export TMP="$TMPDIR" TEMP="$TMPDIR"
+  fi
+fi
+
 # herdr renders OSC 8 links, but TERM_PROGRAM=herdr is on no hyperlink
 # allowlist, so Claude Code would print "text (url)" instead
 [[ $TERM_PROGRAM == herdr ]] && export FORCE_HYPERLINK=1

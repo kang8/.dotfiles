@@ -27,6 +27,8 @@ for dir in */; do
 done
 
 # Seed files rewritten by the local tools without replacing local edits.
+mkdir -p ~/.gemini/antigravity-cli
+cp -n agy/.gemini/antigravity-cli/settings.json ~/.gemini/antigravity-cli/ || true
 cp -n claude/.claude/settings.json ~/.claude/ || true
 cp -n codex/.codex/hooks.json ~/.codex/ || true
 cp -n codex/.codex/rules/default.rules ~/.codex/rules/ || true

@@ -52,11 +52,18 @@ memories = true
 prevent_idle_sleep = true
 network_proxy = true
 
+# The app server can inherit Alma's temporary directory before zsh starts.
+[shell_environment_policy.set]
+TMPDIR = "/Users/kang/.cache/agents/scratch"
+TMP = "/Users/kang/.cache/agents/scratch"
+TEMP = "/Users/kang/.cache/agents/scratch"
+
 # Matches Claude Code's sandbox: write ~/Projects and tool caches; reach only allowlisted domains.
 [permissions.dev]
 extends = ":workspace"
 
 [permissions.dev.filesystem]
+"/Users/kang/.cache/agents/scratch" = "write"
 "/Users/kang/Projects" = "write"
 "/Users/kang/.cache/uv" = "write"
 "/Users/kang/.local/share/uv/tools" = "write"
